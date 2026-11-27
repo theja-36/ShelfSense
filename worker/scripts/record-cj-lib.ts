@@ -5,6 +5,9 @@
  *
  * Never called: logout (would sign the user's other tools out), webhooks and subscriptions (could overwrite their settings),
  * orders, or anything that changes the account.
+ *
+ * Two sets of calls. "first": does what the engine assumes hold? "second": what the first one left open, namely CJ's separate
+ * stock call and the ways its documentation offers to find newly listed products.
  */
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -15,7 +18,13 @@ import { CjLimiter, systemClock, type Clock } from "../src/limits/rate-limiter.j
 import type { Log } from "../src/log.js";
 
 export const POINT_CAP = 300;
+export const SECOND_POINT_CAP = 200;
 export const NO_SUCH_PID = "00000000-0000-0000-0000-000000000000";
+/** Two public products from the first recording, both found by its "ships to US" search and both showing stock there. */
+export const STOCK_PIDS = ["2027654017032966146", "1468440297624178688"] as const;
+const STOCK_POINTS = 10;                                 // CJ's points table: product/stock/getInventoryByPid
+const LISTED_WITHIN_DAYS = 30;
+const ONE_NONSENSE_WORD = "qzxvkjwqpfzz";                // no hyphens: CJ split the first run's nonsense into words
 const NO_SUCH_WORD = "zzqxv-no-such-product-91731";
 const CONN = "record";                                   // only a rate-limiter bucket name
 
@@ -110,6 +119,41 @@ export function orderOf(values: number[]): "newest first" | "oldest first" | "no
 
 // ───────────────────────────── reading an answer for the report (no values from the account) ─────────────────────────────
 
+/**
+ * When a product was listed, read from its id. CJ's search sends no creation date, but two of its id formats carry one: a
+ * 19-digit "snowflake" (checked against a variant's createTime in the first recording) and a yyMMddHHmmss prefix. A UUID
+ * carries none.
+ */
+export function listedAtFromId(id: string, now = Date.now()): number | undefined {
+  if (!/^\d{19}$/.test(id)) return undefined;
+  const plausible = (t: number) => t >= Date.UTC(2015, 0, 1) && t <= now + 86_400_000;
+  const snowflake = Number(BigInt(id) >> 22n) + 1_288_834_974_657;
+  if (plausible(snowflake)) return snowflake;
+  const m = /^(\d\d)(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])([01]\d|2[0-3])([0-5]\d)([0-5]\d)/.exec(id);
+  if (!m) return undefined;
+  const t = Date.UTC(2000 + Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6]));
+  return plausible(t) ? t : undefined;
+}
+
+const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+const objects = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === "object") : []);
+
+function describeStock(json: unknown): string[] {
+  const data = (json as { data?: unknown } | undefined)?.data;
+  if (!data || typeof data !== "object") return [`data: ${data === null ? "null" : typeof data}`];
+  if (Array.isArray(data)) return [`data: list of ${data.length}; first entry keys: ${Object.keys(objects(data)[0] ?? {}).join(", ") || "none"}`];
+  const d = data as Record<string, unknown>;
+  const whole = objects(d.inventories);
+  const variants = objects(d.variantInventories);
+  const lines = variants.flatMap((v) => objects(v.inventory));
+  return [
+    `data keys: ${Object.keys(d).join(", ")}`,
+    `product stock: ${whole.length} warehouse countries${whole.length ? `; fields: ${Object.keys(whole[0]!).join(", ")}` : ""}`,
+    ...(whole.length ? [`by country: ${whole.slice(0, 8).map((w) => `${String(w.countryCode)} ${String(w.totalInventoryNum)}`).join(", ")}`] : []),
+    `variant stock: ${variants.length} variants, ${variants.filter((v) => objects(v.inventory).length).length} with at least one country${lines.length ? `; fields: ${Object.keys(lines[0]!).join(", ")}` : ""}`,
+  ];
+}
+
 function listRows(data: unknown): Record<string, unknown>[] {
   const d = data as { content?: unknown };
   const lists = Array.isArray(d?.content) ? d.content.flatMap((c) => ((c as { productList?: unknown })?.productList as unknown[]) ?? []) : [];
@@ -119,11 +163,13 @@ function listRows(data: unknown): Record<string, unknown>[] {
 
 const filled = (rows: object[], field: string) => rows.filter((r) => (r as Record<string, unknown>)[field] != null && (r as Record<string, unknown>)[field] !== "").length;
 
-function describeList(json: unknown): string[] {
+function describeList(json: unknown, since?: number): string[] {
   const env = EnvelopeSchema.safeParse(json);
   if (!env.success) return ["The answer is not the usual CJ envelope."];
   const data = env.data.data as Record<string, unknown> | undefined;
   const out = [`data keys: ${data && typeof data === "object" ? Object.keys(data).join(", ") : typeof data}`];
+  const content = (data as { content?: unknown } | undefined)?.content;
+  out.push(`content: ${Array.isArray(content) ? `${content.length} entries` : typeof content}`);
   const raw = listRows(env.data.data);
   try {
     const page = mapListV2(env.data);
@@ -141,6 +187,9 @@ function describeList(json: unknown): string[] {
     const cycles = [...new Set(raw.map((r) => String(r.deliveryCycle ?? "")))].filter(Boolean).slice(0, 6);
     out.push(`deliveryCycle values seen: ${cycles.join(" | ") || "none"}`);
     out.push(`productType values seen: ${[...new Set(raw.map((r) => `${typeof r.productType} ${String(r.productType)}`))].slice(0, 5).join(" | ")}`);
+    const listed = raw.map((r) => listedAtFromId(String(r.id ?? r.pid ?? ""))).filter((t): t is number => t !== undefined);
+    out.push(`listing dates read from ids: ${listed.length}/${raw.length}${listed.length ? `; ${day(Math.min(...listed))} to ${day(Math.max(...listed))}; order: ${orderOf(listed)}` : ""}`);
+    if (since !== undefined && listed.length) out.push(`listed since ${day(since)}: ${listed.filter((t) => t >= since).length}/${listed.length}`);
   }
   return out;
 }
@@ -174,6 +223,8 @@ export interface RecordOptions {
   say: (line: string) => void;
   fetch?: typeof fetch;
   clock?: Clock;
+  /** Which calls to make; "first" when left out. */
+  set?: "first" | "second";
 }
 export interface RecordResult { ok: boolean; pointsPlanned: number; files: string[]; report: string; stopped?: string | undefined }
 
@@ -200,9 +251,12 @@ export async function recordCj(o: RecordOptions): Promise<RecordResult> {
   const base = o.fetch ?? fetch;
   let last: Captured | undefined;
   const known = new Set<string>([o.apiKey]);
+  const cap = o.set === "second" ? SECOND_POINT_CAP : POINT_CAP;
+  // changes the address of the next call only, so that calls the engine does not make yet still go through its client
+  let rewrite: ((url: string) => string) | undefined;
   const capture = (async (url: string, init?: RequestInit) => {
     last = undefined;
-    const res = await base(url, init);
+    const res = await base(rewrite ? rewrite(url) : url, init);
     const text = await res.text();
     last = { status: res.status, text };
     if (url.includes("/authentication/")) for (const v of secretsIn(text)) known.add(v);
@@ -222,7 +276,7 @@ export async function recordCj(o: RecordOptions): Promise<RecordResult> {
 
   /** One call: spends from the cap first, keeps the raw answer in memory, never retries. */
   async function step(name: string, asks: string, cost: number, run: () => Promise<unknown>, describe?: (json: unknown) => string[]): Promise<{ json: unknown; value: unknown; error?: unknown } | undefined> {
-    if (cost > 0 && (outOfPoints || Math.max(planned, observed) + cost > POINT_CAP)) {
+    if (cost > 0 && (outOfPoints || Math.max(planned, observed) + cost > cap)) {
       entries.push({ name, asks, outcome: outOfPoints ? "skipped: CJ said the points are used up" : "skipped: would pass the cap", cost: 0, lines: [] });
       return undefined;
     }
@@ -254,8 +308,22 @@ export async function recordCj(o: RecordOptions): Promise<RecordResult> {
     return { json, value, error };
   }
 
-  const list = (name: string, q: ListQuery) =>
-    step(name, `GET /product/listV2 ${JSON.stringify(q)}`, LIST_V2_POINTS, () => client.listProducts(CONN, access!, q), describeList);
+  /** `more` are parameters the engine does not send yet. */
+  const list = (name: string, q: ListQuery, more?: Record<string, string>, since?: number) => {
+    const asks = `GET /product/listV2 ${JSON.stringify(q)}${more ? ` + ${JSON.stringify(more)}` : ""}`;
+    return step(name, asks, LIST_V2_POINTS, async () => {
+      rewrite = more ? (url) => `${url}&${new URLSearchParams(more).toString()}` : undefined;
+      try { return await client.listProducts(CONN, access!, q); } finally { rewrite = undefined; }
+    }, (j) => describeList(j, since));
+  };
+  /** The engine has no stock call yet: its free category call is made, with the address swapped. */
+  const stock = (name: string, pid: string) => {
+    const path = `/product/stock/getInventoryByPid?pid=${pid}`;
+    return step(name, `GET ${path}`, STOCK_POINTS, async () => {
+      rewrite = (url) => url.replace("/product/getCategory", path);
+      try { return await client.getCategory(CONN, access!); } finally { rewrite = undefined; }
+    }, describeStock);
+  };
   const detail = (name: string, pid: string) =>
     step(name, `GET /product/query pid=${pid}`, PRODUCT_QUERY_POINTS, () => client.getProductDetail(CONN, access!, pid), (j) => describeDetail(j, pid));
 
@@ -271,6 +339,16 @@ export async function recordCj(o: RecordOptions): Promise<RecordResult> {
     `access token lasts ${days(token.accessExpiresAt)}, refresh token ${days(token.refreshExpiresAt)}`,
     `openId: ${id.kind}${id.digits ? ` with ${id.digits} digits` : ""}; ${id.survivesParsing ? "survives JSON parsing" : "IS CHANGED BY JSON PARSING (webhook signatures would fail)"}`,
   );
+
+  if (o.set === "second") {
+    for (const [i, pid] of STOCK_PIDS.entries()) await stock(`11-stock-${i + 1}`, pid);
+    const since = Date.now() - LISTED_WITHIN_DAYS * 86_400_000;
+    const newest: ListQuery = { page: 1, pageSize: 20, keyWord: "lamp", orderBy: 3 };
+    await list("12-search-listed-since", newest, { timeStart: String(since), sort: "desc" }, since);
+    await list("13-search-new-products", newest, { productFlag: "1", sort: "desc" }, since);
+    await list("14-search-one-nonsense-word", { page: 1, pageSize: 10, keyWord: ONE_NONSENSE_WORD });
+    return finish(true);
+  }
 
   // 2. renew
   if (token.refreshToken) {
@@ -326,9 +404,9 @@ export async function recordCj(o: RecordOptions): Promise<RecordResult> {
       files.push(file);
     }
     const report = [
-      "# What CJ answered",
+      o.set === "second" ? "# What CJ answered (second recording: stock and new products)" : "# What CJ answered",
       "",
-      `Recorded ${new Date().toISOString().slice(0, 10)}. Points this script accounted for: ${planned} of a ${POINT_CAP} cap.`,
+      `Recorded ${new Date().toISOString().slice(0, 10)}. Points this script accounted for: ${planned} of a ${cap} cap.`,
       `Rows visible only to this account and left out of the files: ${dropped}.`,
       ...(ok ? [] : ["", "**The run stopped early.** See the last entry."]),
       ...entries.flatMap((e) => ["", `## ${e.name}`, `${e.asks}`, `- ${e.outcome}`, `- points: expected ${e.cost}${e.charged === undefined ? "" : `, CJ's counter moved by ${e.charged}`}`, ...e.lines.map((l) => `- ${l}`)]),

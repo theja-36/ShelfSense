@@ -28,6 +28,8 @@
  *   mockdetailip1    the same for the first detail call
  *   mockipauth2      getAccessToken is refused that way twice, then OK
  *   mockcatip1       the SECOND getCategory call is refused that way (the first one validates the key)
+ * product/stock/getInventoryByPid (10 points) answers in the shape of CJ's documentation; NOT yet seen for real, and the engine
+ * does not call it. Only the recording script does.
  * Markers that act on webhooks and product subscriptions (webhook/set is free; subscribe / unsubscribe cost 10 per call):
  *   mockwebhookbad   webhook/set answers 1607001 (address refused)     mockwebhook503   webhook/set answers HTTP 503
  *   mocksubrefuse    products numbered a multiple of 13 land in failProductIds
@@ -276,6 +278,18 @@ export async function startMockCj(port = 0): Promise<MockCj> {
       if (marker.includes("mockbaddetail") && i % 11 === 0) return ok(res, { unexpected: "shape" });
       const mutate = marker.includes("mockdetailmutate");
       return ok(res, detail(i, mutate || marker.includes("mockstock"), mutate ? seen : 0));
+    }
+    if (path.endsWith("/product/stock/getInventoryByPid")) {
+      const t = String(req.headers["cj-access-token"] ?? "");
+      if (!issued.has(t) && !t.startsWith("mocktok-")) return fail(res, 1600001, "Access token is invalid");
+      const pid = new URL(req.url ?? "", "http://x").searchParams.get("pid") ?? "";
+      if (listCharged + 10 > TOTAL_POINTS - BASE_USED) return fail(res, 1600201, "insufficient points", 429, { pointsInfo: { usedToday: TOTAL_POINTS, remaining: 0, total: TOTAL_POINTS } });
+      listCharged += 10;
+      if (!/^(MOCK-\d{4}|\d{19})$/.test(pid)) return fail(res, 1602001, "Product not found", 200, { success: false, pointsInfo: points() });
+      return ok(res, {
+        inventories: [{ areaEn: "US Warehouse", areaId: 2, countryCode: "US", totalInventoryNum: 100, cjInventoryNum: 60, factoryInventoryNum: 40, countryNameEn: "US Warehouse", stock: null }],
+        variantInventories: [{ vid: "V-0001-1", inventory: [{ countryCode: "US", totalInventory: 100, cjInventory: 60, factoryInventory: 40, verifiedWarehouse: 1, stock: null }] }],
+      });
     }
     if (path.endsWith("/webhook/set") || path.endsWith("/webhook/product/subscribe") || path.endsWith("/webhook/product/unsubscribe")) {
       const t = String(req.headers["cj-access-token"] ?? "");

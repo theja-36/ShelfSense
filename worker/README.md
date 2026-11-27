@@ -68,6 +68,13 @@ npm run record-cj
 * Removed from the files: key, tokens, account id, request ids, points balance, supplier names, "my product" flags, products visible only to the account, IP and email addresses. If a key, token or account id would still be saved, everything is deleted. Product ids, names, prices and descriptions are kept: look through the files before sharing them with anyone.
 * `CJ_RECORD_BASE_URL` points it at the mock for testing (localhost only).
 
+A second set of calls asks what the first left open:
+```bash
+npm run record-cj-more
+```
+* Sign in, CJ's stock call (`product/stock/getInventoryByPid`) for 2 products, and 3 searches: listed in the last 30 days, CJ's "new products", and one nonsense word. About 170 points, never more than 200.
+* Same hidden prompt and same removals; writes `cj-recordings/<time>-more/`.
+
 ## Tests
 ```bash
 npm run typecheck && npm run test:unit        # no database needed

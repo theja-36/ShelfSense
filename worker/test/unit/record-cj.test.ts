@@ -3,7 +3,7 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { POINT_CAP, firstCategoryId, openIdForm, orderOf, recordCj, secretsIn } from "../../scripts/record-cj-lib.js";
+import { POINT_CAP, SECOND_POINT_CAP, STOCK_PIDS, firstCategoryId, listedAtFromId, openIdForm, orderOf, recordCj, secretsIn } from "../../scripts/record-cj-lib.js";
 import { startMockCj, type MockCj } from "../mock-cj/server.js";
 import { FakeClock } from "./helpers.js";
 
@@ -108,6 +108,10 @@ function documented(o: { chargePerSearch?: number; tokenField?: string } = {}) {
       return send({ pageNumber: 1, totalRecords: 3, content: [{ productList: [row("P-1", { threeCategoryName: null }), row("P-2", { authorityStatus: "0", nameEn: "PRIVATE SOURCED THING" }), row("P-3", { threeCategoryName: "Lamps" })] }] });
     }
     used += 10;
+    if (u.pathname.endsWith("/getInventoryByPid")) return send({
+      inventories: [{ areaEn: "China Warehouse", countryCode: "CN", totalInventoryNum: 900 }, { areaEn: "US Warehouse", countryCode: "US", totalInventoryNum: 36 }],
+      variantInventories: [{ vid: "V-1", inventory: [{ countryCode: "US", totalInventory: 36, cjInventory: 36, factoryInventory: 0 }] }, { vid: "V-2", inventory: [] }],
+    });
     const pid = u.searchParams.get("pid")!;
     if (pid.startsWith("00000000")) return new Response(JSON.stringify({ code: 1602001, result: false, message: `Product not found. Your Ip is 203.0.113.7, mail owner@example.com, ${ACCESS}. Used today: 777, Remaining: 888` }), { status: 200 });
     return send({ pid, userName: "Jane Example", userId: 998877665, productNameEn: "Lamp", productImageSet: ["https://cf.cjdropshipping.com/a.jpg"], productWeight: "1500.0", createrTime: "2019-12-24T01:06:37+08:00", variants: [{ vid: "V-1", variantSellPrice: 58.09, inventories: [{ countryCode: "CN", totalInventory: 5 }] }] });
@@ -157,7 +161,64 @@ describe("answers shaped like CJ's documentation", () => {
   });
 });
 
+describe("the second recording: stock and new products", () => {
+  const BASE = "http://127.0.0.1:1/api2.0/v1";           // never dialled: the fetch is a stand-in
+
+  it("makes only these calls, and stays at 170 points", async () => {
+    const r = await run({ set: "second" });
+    expect(r.ok).toBe(true);
+    expect(r.pointsPlanned).toBe(2 * 10 + 3 * 50);
+    expect(r.pointsPlanned).toBeLessThanOrEqual(SECOND_POINT_CAP);
+    expect(mock.stats().calls.map((c) => c.path)).toEqual([
+      "/authentication/getAccessToken",                   // no renewal and no category call this time
+      "/product/stock/getInventoryByPid", "/product/stock/getInventoryByPid",
+      "/product/listV2", "/product/listV2", "/product/listV2",
+    ]);
+    expect(r.files.sort()).toEqual(["01-sign-in.json", "11-stock-1.json", "11-stock-2.json", "12-search-listed-since.json", "13-search-new-products.json", "14-search-one-nonsense-word.json", "report.md"]);
+    expect(r.report).toContain("second recording");
+    expect(r.report).toContain("of a 200 cap");
+    expect(await allText()).not.toContain("CANARYKEY");
+  });
+
+  it("asks for exactly the documented parameters and reports what stock came back", async () => {
+    const d = documented();
+    const before = Date.now();
+    const r = await run({ baseUrl: BASE, fetch: d.f, set: "second" });
+    expect(d.paths.slice(1, 3)).toEqual(STOCK_PIDS.map((pid) => `/product/stock/getInventoryByPid?pid=${pid}`));
+    const searches = d.paths.slice(3).map((p) => new URLSearchParams(p.split("?")[1]));
+    expect(Object.fromEntries(searches[0]!)).toMatchObject({ keyWord: "lamp", orderBy: "3", sort: "desc", features: "enable_category" });
+    const since = Number(searches[0]!.get("timeStart"));
+    expect(before - since).toBeGreaterThan(29 * 86_400_000);
+    expect(before - since).toBeLessThan(31 * 86_400_000);
+    expect(searches[0]!.get("productFlag")).toBeNull();
+    expect(searches[1]!.get("productFlag")).toBe("1");
+    expect(searches[1]!.get("timeStart")).toBeNull();          // the extras of one call never carry into the next
+    expect([...searches[2]!.keys()].sort()).toEqual(["features", "keyWord", "page", "size"]);
+    expect(searches[2]!.get("keyWord")).not.toContain("-");
+    expect(r.report).toContain("by country: CN 900, US 36");
+    expect(r.report).toContain("variant stock: 2 variants, 1 with at least one country; fields: countryCode, totalInventory, cjInventory, factoryInventory");
+    const text = await allText();
+    for (const secret of [OPEN_ID, ACCESS, REFRESH, "CANARYKEY", "PRIVATE SOURCED THING", "Real Supplier Ltd"]) expect(text).not.toContain(secret);
+    expect((await file("11-stock-1.json")).body.data.inventories).toHaveLength(2);
+  });
+
+  it("stops paying when CJ's own counter shows calls cost more than documented", async () => {
+    const d = documented({ chargePerSearch: 150 });
+    const r = await run({ baseUrl: BASE, fetch: d.f, set: "second" });
+    expect(d.paths.filter((p) => p.startsWith("/product/listV2"))).toHaveLength(1);
+    expect(r.report).toContain("skipped: would pass the cap");
+  });
+});
+
 describe("helpers", () => {
+  it("reads a listing date from the ids that carry one", () => {
+    const now = Date.parse("2026-11-27T00:00:00Z");
+    expect(new Date(listedAtFromId("2027654017032966146", now)!).toISOString().slice(0, 10)).toBe("2026-02-28");   // snowflake: matches createrTime
+    expect(new Date(listedAtFromId("1375312273995862016", now)!).getUTCFullYear()).toBe(2021);
+    expect(new Date(listedAtFromId("2505201234571617500", now)!).toISOString()).toBe("2025-05-20T12:34:57.000Z");   // date prefix
+    expect(listedAtFromId("0DC4DF6F-4EC5-47DF-B20D-863ADF69319F", now)).toBeUndefined();
+    expect(listedAtFromId("9999999999999999999", now)).toBeUndefined();
+  });
   it("reads the form of openId from the text as sent", () => {
     expect(openIdForm('{"openId":123456789}')).toEqual({ kind: "number", digits: 9, survivesParsing: true });
     expect(openIdForm(`{"openId": ${OPEN_ID}}`)).toMatchObject({ digits: 20, survivesParsing: false });
