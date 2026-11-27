@@ -523,7 +523,7 @@ Behaviour changes to know:
 Differences from the plan: no separate per-run points limit (at most 5 pages, so at most 250 points); no CJ listing-date filter (sorted by newest instead).
 
 Known limits:
-- **Newest-first does not work** (found in S9a, §9.25). `orderBy=3` returns products in no date order, so scheduled searches do not look for the newest products. Open.
+- **Newest-first does not work** (found in S9a, §9.25). `orderBy=3` returns products in no date order, so scheduled searches do not reliably find new listings, whatever the two lines above say. The wording and the forced ordering are removed in milestone 1 (`07-product-milestones.md`).
 - A page already being fetched finishes before a scheduled run gives way. Automatic product updates do not give way.
 - The CJ outage wait is per connection and shared with automatic updates.
 - "Run now" stays clickable with no points left; the run is then refused with a message.
@@ -600,8 +600,15 @@ Trying one real product (yours to do, billed to your key): with the local databa
 
 Rollback: `supabase/rollbacks/20261127_s8b_claude_copy_down.sql`, together with reverting the engine and web code, and before any older rollback. Drafts, request history and limits are deleted.
 
-### 9.25 S9a status — RECORDED AND CHECKED against real CJ; two assumptions failed that need a decision
-S9 is split: S9a (this check), S9b (get ready to deploy, local only), S9c (deploy a closed beta). Only S9a is approved.
+### 9.25 S9a status — PARTIALLY VALIDATED against real CJ; the rest is deferred to a later validation phase
+**Owner's decision (2026-11-27).** No further real CJ recordings, real Claude draft or live integration check until the core product and all planned integrations are complete. Until then:
+- The two saved recordings (wrong key; full read-only run) are the source of truth for what was tested.
+- Anything untested is built on mock data labelled as invented, with a cautious fallback, and is never described as checked against real CJ.
+- A new recording is asked for only if a security or data-loss problem cannot be settled without it.
+- Stock is shown as unknown, never as zero. The separate CJ stock lookup is not used until it is proven reliable.
+- Nothing is called "newest". Results are "CJ catalog results" until CJ gives an ordering that a real answer shows to work.
+
+The earlier split into S9b and S9c is replaced by the product milestones in `07-product-milestones.md`.
 
 Done:
 - The whole project is under local version control (nothing pushed). The earlier `web/` repository held only the starter commit; a copy is in `.backups/` (not tracked).
@@ -624,7 +631,7 @@ Failed, **fixed**:
 - A "not found" product call **is charged** 10 points. The engine refunded it, so its count ran lower than CJ's. It now counts it.
 - The recording script's report counted a null category name as present.
 
-Failed, **open: needs a decision**:
+Failed, **open** (fallbacks decided above; the code changes are in milestone 1):
 1. **Product details carry no stock.** `variants[].inventories` and `inventoryNum` were null on all 10 variants of 3 products. For real products: stock by country is empty, the stock rule says "unknown", the warehouse part of the logistics score has nothing to go on, and **Shopify export writes 0 stock**. CJ documents a separate call, `product/stock/getInventoryByPid` (10 points), not yet tried. Using it would double the cost of loading details (10 → 20 points a product).
 2. **`orderBy=3` is not "newest first".** The search sends no creation dates (`createAt` null). The ids encode one: the "newest" results ran from 2021 to 2024 in no order, while products from 2026 exist. So **saved searches do not look for the newest products**, contrary to §9.22: a repeated run is not looking at new listings and can miss them. CJ documents `timeStart` / `timeEnd` (listing date) and `productFlag=1` (new products), neither tried.
 
@@ -637,9 +644,9 @@ Other things seen (nothing changed):
 
 Mock CJ now matches the above (stock only with the `mockstock` marker; `orderBy` ignored). Kept different on purpose and listed in its header: `openId` is a string, renewal returns a new token, the category list is empty, keywords match exactly.
 
-Not checked: stock by country anywhere, webhooks and subscriptions (setting them could overwrite another tool's alert settings; S9c), rate-limit and out-of-points answers, an account with a different points level. One real Claude draft with the owner's key (optional) was not done.
+Not checked: the separate stock lookup, the listing-date and new-product searches, an empty search result, stock by country anywhere, webhooks and subscriptions (setting them could overwrite another tool's alert settings; S9c), rate-limit and out-of-points answers, an account with a different points level. One real Claude draft with the owner's key (optional) was not done.
 
-**Second recording prepared (owner approved preparing it), not yet run.** `npm run record-cj-more` in `worker/`: about 170 points, never more than 200. It asks `getInventoryByPid` for two of the products already recorded, and searches by listing date (last 30 days), by `productFlag=1`, and for one nonsense word. The date and flag results are judged by the dates inside product ids, since CJ sends no creation date. Whether to use any of it is decided after the answers are read. Checked against the mock only: engine unit 281, type check, build, break checks 7/8 (the eighth change has no visible effect), the real command driven in a terminal. Integration tests not rerun (the engine did not change; the mock gained one address the engine does not call).
+**Second recording: no output, so nothing from it is used.** `npm run record-cj-more` was prepared (stock lookup for two products, searches by listing date and by `productFlag=1`, one nonsense word). The owner reported running it, but no output folder from it exists; the only saved runs are the two above. The stock lookup and both new-product searches therefore stay **unverified**. The command is kept for the validation phase and was checked against the mock only (engine unit 281, type check, build, break checks 7/8; the eighth change has no visible effect). Integration tests passed afterwards (93).
 
 **First real run (2026-11-27): stopped at sign-in.** CJ rejected the key with code 1600005 ("APIkey is wrong"), HTTP 200, `success: false`, `pointsInfo` at the top level. 0 points used. Nothing else is checked yet.
 - Bug found and fixed: the engine did not know 1600005 and would have retried a wrong key as an unknown error instead of telling the user. 1600004, 1600005, 1600006, 1600008 and 1601000 (CJ's documented key and account failures) now mean "invalid credentials". Only 1600005 has been seen for real. The mock now answers a wrong key with it, and the recorded answer is a test fixture (`worker/test/fixtures/cj/`).
