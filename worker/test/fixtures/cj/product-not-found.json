@@ -1,0 +1,18 @@
+{
+  "request": "GET /product/query pid=00000000-0000-0000-0000-000000000000",
+  "httpStatus": 200,
+  "bytes": 241,
+  "body": {
+    "code": 1602001,
+    "result": false,
+    "message": "Product not found: pid:00000000-0000-0000-0000-000000000000",
+    "data": null,
+    "requestId": "recorded-request-id",
+    "pointsInfo": {
+      "total": 50000,
+      "usedToday": 240,
+      "remaining": 49760
+    },
+    "success": false
+  }
+}

@@ -40,7 +40,7 @@ describe("discovery (real Postgres, real worker role, mock CJ)", () => {
     expect(await usageOf(c.workspaceId)).toMatchObject({ used: 50, reserved: 0 });
     expect(await ledgerBalanced(c.workspaceId)).toBe(true);
     const [p28] = await admin<Record<string, unknown>[]>`select * from public.catalog_products where workspace_id = ${c.workspaceId} and cj_pid = 'MOCK-0028'`;
-    expect(p28).toMatchObject({ title: "Watch model 0028", sku: "CJ-SKU-0028", sell_price_min: "2.00", sell_price_max: "4.00", delivery_cycle: "7-10", delivery_min: 7, delivery_max: 10, detail_level: "summary", availability: "active", connection_id: c.connectionId });
+    expect(p28).toMatchObject({ title: "Watch model 0028", sku: "CJ-SKU-0028", sell_price_min: "2.00", sell_price_max: "4.00", delivery_cycle: null, delivery_min: null, delivery_max: null, category_path: "Home > Watches > Mock", detail_level: "summary", availability: "active", connection_id: c.connectionId });
     expect(p28!.main_image).toMatch(/^https:\/\//);
     const ev = await admin<{ kind: string }[]>`select kind from public.integration_events where job_id = ${jobId}`;
     expect(ev.map((e) => e.kind).sort()).toEqual(["job_succeeded", "sync_started"]);

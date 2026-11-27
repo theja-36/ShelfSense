@@ -50,7 +50,8 @@ export class CjClient {
 
   /** product/listV2 — 50 points per call. The caller must have reserved the budget first (see jobs/discovery.ts). */
   async listProducts(connectionId: string, accessToken: string, q: ListQuery, signal?: AbortSignal): Promise<ListPage> {
-    const p = new URLSearchParams({ page: String(q.page), size: String(q.pageSize) });
+    // without enable_category CJ sends every category name as null (seen S9a)
+    const p = new URLSearchParams({ page: String(q.page), size: String(q.pageSize), features: "enable_category" });
     if (q.keyWord) p.set("keyWord", q.keyWord);
     if (q.categoryId) p.set("categoryId", q.categoryId);
     if (q.countryCode) p.set("countryCode", q.countryCode);

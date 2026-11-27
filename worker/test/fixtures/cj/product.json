@@ -1,0 +1,171 @@
+{
+  "request": "GET /product/query pid=2027654017032966146",
+  "httpStatus": 200,
+  "bytes": 6842,
+  "body": {
+    "code": 200,
+    "result": true,
+    "message": "Success",
+    "data": {
+      "pid": "2027654017032966146",
+      "productName": "[\"Question Mark Shape Table Lamp\",\"Table Lamp\",\"Lamp\"]",
+      "productNameSet": [
+        "Question Mark Shape Table Lamp",
+        "Table Lamp",
+        "Lamp"
+      ],
+      "productNameEn": "2PC Creative Question Mark Shape Table Lamp, USB Three-color Dimming Desktop Decoration Table Lamp",
+      "productSku": "CJSN2770563",
+      "bigImage": "https://cf.cjdropshipping.com/7ae5ae60-0119-432a-b1a2-f61a44852240.jpg",
+      "productImage": "[\"https://cf.cjdropshipping.com/7ae5ae60-0119-432a-b1a2-f61a44852240.jpg\",\"https://cf.cjdropshipping.com/8be2d9f1-fb2d-4ea8-a474-7db981e45e8c.png\",\"https://cf.cjdropshipping.com/941dbc7c-4ac4-4c69-9af8-eff238dee159.png\",\"https://cf.cjdropshipping.com/610d292d-a7f8-48eb-ab16-ae6d6e300315.png\",\"https://cf.cjdropshipping.com/509a474e-1f3a-45bf-95c5-d4036eb0d039.jpg\",\"https://cf.cjdropshipping.com/acbe29ff-6bf4-4652-b653-6561b31449d2.png\",\"https://cf.cjdropshipping.com/5c12ddbb-905a-472c-88c9-cd0329969d09.jpg\",\"https://cf.cjdropshipping.com/86016afd-bcb6-4cbd-8a8e-7a2910a4e2ad.png\"]",
+      "productImageSet": [
+        "https://cf.cjdropshipping.com/5c12ddbb-905a-472c-88c9-cd0329969d09.jpg",
+        "https://cf.cjdropshipping.com/7ae5ae60-0119-432a-b1a2-f61a44852240.jpg",
+        "https://cf.cjdropshipping.com/8be2d9f1-fb2d-4ea8-a474-7db981e45e8c.png",
+        "https://cf.cjdropshipping.com/86016afd-bcb6-4cbd-8a8e-7a2910a4e2ad.png",
+        "https://cf.cjdropshipping.com/941dbc7c-4ac4-4c69-9af8-eff238dee159.png",
+        "https://cf.cjdropshipping.com/acbe29ff-6bf4-4652-b653-6561b31449d2.png",
+        "https://cf.cjdropshipping.com/610d292d-a7f8-48eb-ab16-ae6d6e300315.png",
+        "https://cf.cjdropshipping.com/509a474e-1f3a-45bf-95c5-d4036eb0d039.jpg"
+      ],
+      "productWeight": "500-1000",
+      "productUnit": null,
+      "productType": "SUPPLIER_SHIPPED_PRODUCT",
+      "categoryId": "538CB48E-B7A0-46F7-B5A2-BB8183247B23",
+      "categoryName": "Home Improvement / Indoor Lighting / Night Lights",
+      "entryCode": "",
+      "entryName": "",
+      "entryNameEn": "",
+      "materialName": "[\"塑料\",\"金属\",\"其他\"]",
+      "materialNameSet": [
+        "塑料",
+        "金属",
+        "其他"
+      ],
+      "materialNameEn": "[\"Plastic\",\"Metal\",\"Others\"]",
+      "materialNameEnSet": [
+        "Plastic",
+        "Metal",
+        "Others"
+      ],
+      "materialKey": "[\"PLASTIC\",\"METAL\",\"MATERIAL\"]",
+      "materialKeySet": [
+        "PLASTIC",
+        "METAL",
+        "MATERIAL"
+      ],
+      "packingWeight": "500-1000",
+      "packingName": "[\"塑料袋\",\"纸盒\"]",
+      "packingNameSet": [
+        "塑料袋",
+        "纸盒"
+      ],
+      "packingNameEn": "[\"Plastic bags\",\"Carton\"]",
+      "packingNameEnSet": [
+        "Plastic bags",
+        "Carton"
+      ],
+      "packingKey": "[\"PLASTIC_BAG\",\"PAPER_BOX\"]",
+      "packingKeySet": [
+        "PLASTIC_BAG",
+        "PAPER_BOX"
+      ],
+      "productKey": "[\"Set\"]",
+      "productKeySet": [
+        "Set"
+      ],
+      "productKeyEn": "Set",
+      "productKeyEnSet": [
+        "Set"
+      ],
+      "productPro": "[\"普货\"]",
+      "productProSet": [
+        "普货"
+      ],
+      "productProEn": "[\"COMMON\"]",
+      "productProEnSet": [
+        "COMMON"
+      ],
+      "sellPrice": "19.50-30.50",
+      "sourceFrom": 0,
+      "description": "\n <p><b><font size=\"5\">Creative Question Mark Shape Table Lamp, USB Three-color Dimming Desktop Decoration Table Lamp</font></b><br><br>1.Creative Question Mark Shape Table Lamp, 3 Temperatures, for Bedroom, Living Room, Decorat, Party and Caaux .3 Color Temperatures：The indoor table lamp with three",
+      "variants": [
+        {
+          "vid": "2027654017188155394",
+          "pid": "2027654017032966146",
+          "productType": null,
+          "customizationVersion": null,
+          "variantName": null,
+          "variantNameEn": "",
+          "variantImage": "https://cf.cjdropshipping.com/acbe29ff-6bf4-4652-b653-6561b31449d2.png",
+          "variantSku": "CJSN277056301AZ",
+          "barcode": "8600000647457",
+          "variantUnit": null,
+          "variantProperty": null,
+          "variantKey": "1pcs",
+          "variantLength": 150,
+          "variantWidth": 150,
+          "variantHeight": 400,
+          "variantVolume": 9000000,
+          "variantWeight": 500,
+          "variantSellPrice": 19.5,
+          "createTime": 1772265364000,
+          "variantStandard": "long=150,width=150,height=400",
+          "variantSugSellPrice": 102.96,
+          "combineNum": null,
+          "inventoryNum": null,
+          "combineVariants": null,
+          "inventories": null
+        },
+        {
+          "vid": "2027654017188155395",
+          "pid": "2027654017032966146",
+          "productType": null,
+          "customizationVersion": null,
+          "variantName": null,
+          "variantNameEn": "",
+          "variantImage": "https://cf.cjdropshipping.com/5c12ddbb-905a-472c-88c9-cd0329969d09.jpg",
+          "variantSku": "CJSN277056302BY",
+          "barcode": "8600000647458",
+          "variantUnit": null,
+          "variantProperty": null,
+          "variantKey": "2pcs",
+          "variantLength": 150,
+          "variantWidth": 300,
+          "variantHeight": 400,
+          "variantVolume": 18000000,
+          "variantWeight": 1000,
+          "variantSellPrice": 30.5,
+          "createTime": 1772265364000,
+          "variantStandard": "long=150,width=300,height=400",
+          "variantSugSellPrice": 161.04,
+          "combineNum": null,
+          "inventoryNum": null,
+          "combineVariants": null,
+          "inventories": null
+        }
+      ],
+      "addMarkStatus": 1,
+      "createrTime": "2026-02-28T00:00:00+08:00",
+      "productVideo": null,
+      "status": "3",
+      "suggestSellPrice": "102.96 - 161.04",
+      "listedNum": 400,
+      "supplierName": "Supplier",
+      "supplierId": "supplier-id",
+      "customizationVersion": null,
+      "customizationJson1": null,
+      "customizationJson2": null,
+      "customizationJson3": null,
+      "customizationJson4": null,
+      "isTestProduct": false
+    },
+    "requestId": "recorded-request-id",
+    "pointsInfo": {
+      "total": 50000,
+      "usedToday": 210,
+      "remaining": 49790
+    },
+    "success": true
+  }
+}

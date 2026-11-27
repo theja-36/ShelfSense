@@ -25,11 +25,11 @@ export interface HydrateDeps {
 const fail = (code: string, message: string, retryable = false) => ({ kind: "fail" as const, code, message, retryable });
 
 /**
- * hydrate: product/query (10 points) for each named product; the product, its variants and its stock are committed atomically.
+ * hydrate: product/query (10 points) for each named product; the product, its variants and any stock are committed atomically.
  *   for every product:  reserve budget -> rate-limit gate + call -> settle -> commit
  * Resumable: products already committed (or dead) are skipped, so a crash/requeue continues where it stopped and never double-counts.
  * A 200 in a shape we cannot read is CHARGED (settled) and counted as a failed attempt; after ITEM_MAX_ATTEMPTS the product is
- * dead-lettered and the run moves on. "Not found" is refunded and dead at once (the product is marked unavailable in the catalog).
+ * dead-lettered and the run moves on. "Not found" is also CHARGED, and dead at once (the product is marked unavailable in the catalog).
  * Network/5xx/quota problems refund the reservation and use the normal job retry/backoff (quota deferrals never burn an attempt).
  */
 export function makeHydrate(deps: HydrateDeps): Handler {
@@ -77,9 +77,10 @@ export function makeHydrate(deps: HydrateDeps): Handler {
                 continue;
               }
               if (err instanceof CjError && err.action === "not_found") {
-                // CJ no longer has it: the call was rejected, so nothing is charged. Dead at once, no retries.
-                await db.releaseReservation(job, held); held = null;
-                await db.failItem(job, pid, "not_found", SAFE_MESSAGE.not_found, 0, true);
+                // CJ no longer has it. CJ charges the call all the same (seen S9a). Dead at once, no retries.
+                await db.settleBudget(job, held, PRODUCT_QUERY_POINTS); held = null; spent += PRODUCT_QUERY_POINTS;
+                if (err.info.points) await db.recordPoints(job, err.info.points);
+                await db.failItem(job, pid, "not_found", SAFE_MESSAGE.not_found, PRODUCT_QUERY_POINTS, true);
                 log.warn({ pid }, "product not found at CJ");
                 itemDone = true;
                 continue;

@@ -145,13 +145,13 @@ describe("hydrate job against the mock CJ", () => {
     expect(await r.run()).toMatchObject({ kind: "fail", code: "connection_not_active", retryable: false });
     expect(detailCalls()).toBe(0);
   });
-  it("a product CJ no longer has: REFUNDED, dead at once (terminal not_found), and the run continues with the next product", async () => {
+  it("a product CJ no longer has: CHARGED (as real CJ does), dead at once (terminal not_found), and the run continues with the next product", async () => {
     const r = rig({ marker: "mockgone", pids: ["MOCK-0013", "MOCK-0014"] });
     expect(await r.run()).toEqual({ kind: "complete" });
     expect(r.db.of("failItem")).toHaveLength(1);
     expect(r.db.of("failItem")[0]!.args.slice(1, 3)).toEqual(["MOCK-0013", "not_found"]);
-    expect(r.db.of("failItem")[0]!.args[4]).toBe(0); expect(r.db.of("failItem")[0]!.args[5]).toBe(true);
-    expect(r.db.of("releaseReservation")).toHaveLength(1); expect(r.db.of("settleBudget")).toHaveLength(1);
+    expect(r.db.of("failItem")[0]!.args[4]).toBe(PRODUCT_QUERY_POINTS); expect(r.db.of("failItem")[0]!.args[5]).toBe(true);
+    expect(r.db.of("releaseReservation")).toHaveLength(0); expect(r.db.of("settleBudget")).toHaveLength(2);
     expect(r.db.of("commitProduct").map((c) => c.args[1])).toEqual(["MOCK-0014"]);
   });
   it("an unreadable product is CHARGED, retried, then dead-lettered; the run continues with the next product", async () => {

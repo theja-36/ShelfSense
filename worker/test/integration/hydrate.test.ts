@@ -37,7 +37,7 @@ const nVariants = (n: number) => 2 + (n % 3);                                   
 
 describe("hydrate (real Postgres, real worker role, mock CJ)", () => {
   it("happy path: detail, variants and stock are saved, text is plain, and every number adds up", async () => {
-    const c = await seeded("mockok");
+    const c = await seeded("mockstock");
     const jobId = await hydrateAs(c, [pid(7), pid(14), pid(3)]);
     const job = await jobStatusIs(jobId, "succeeded");
     expect(job).toMatchObject({ kind: "hydrate", attempts: 0, points_used: 30, pages_planned: 3 });
@@ -67,7 +67,7 @@ describe("hydrate (real Postgres, real worker role, mock CJ)", () => {
   });
 
   it("re-hydrating is idempotent: no duplicates, everything 'unchanged', but the points are (correctly) spent again", async () => {
-    const c = await seeded("mockok");
+    const c = await seeded("mockstock");
     await jobStatusIs(await hydrateAs(c, [pid(7), pid(8)]), "succeeded");
     const before = { v: await variantCount(c.workspaceId), i: await inventoryCount(c.workspaceId), p: await productOf(c.workspaceId, pid(7)) };
     const j2 = await jobStatusIs(await hydrateAs(c, [pid(7), pid(8)]), "succeeded");
@@ -76,6 +76,14 @@ describe("hydrate (real Postgres, real worker role, mock CJ)", () => {
     expect((await productOf(c.workspaceId, pid(7)))!.detail_hash).toBe(before.p!.detail_hash);
     expect(await usageOf(c.workspaceId)).toMatchObject({ used: 90, reserved: 0 });          // 50 + 20 + 20
     expect(await ledgerBalanced(c.workspaceId)).toBe(true);
+  });
+
+  it("as real CJ answers, with no stock: the product and its variants are saved, and no stock is invented", async () => {
+    const c = await seeded("mockok");
+    await jobStatusIs(await hydrateAs(c, [pid(7)]), "succeeded");
+    expect(await variantCount(c.workspaceId)).toBe(nVariants(7));
+    expect(await inventoryCount(c.workspaceId)).toBe(0);
+    expect(await productOf(c.workspaceId, pid(7))).toMatchObject({ detail_level: "full", weight_g: "120.00" });
   });
 
   it("changed content is written: stock moves, the item records a change (not a new product)", async () => {
@@ -89,16 +97,16 @@ describe("hydrate (real Postgres, real worker role, mock CJ)", () => {
     expect(await variantCount(c.workspaceId)).toBe(nVariants(7));                           // replaced, not duplicated
   });
 
-  it("a product CJ no longer has: dead at once, NOT charged, marked unavailable; the others succeed; retry creates a new run for it", async () => {
+  it("a product CJ no longer has: dead at once, charged like any call, marked unavailable; the others succeed; retry creates a new run for it", async () => {
     const c = await seeded("mockgone");
     const jobId = await hydrateAs(c, [pid(12), pid(13), pid(14)]);
     const job = await jobStatusIs(jobId, "partially_failed");
-    expect(job).toMatchObject({ points_used: 20 });
+    expect(job).toMatchObject({ points_used: 30 });
     const items = await itemsOf(jobId);
     expect(items.map((i) => [i.item_key, i.status])).toEqual([["pid:MOCK-0012", "succeeded"], ["pid:MOCK-0013", "dead"], ["pid:MOCK-0014", "succeeded"]]);
-    expect(items[1]).toMatchObject({ last_error_code: "not_found", points_used: 0, attempts: 1 });
+    expect(items[1]).toMatchObject({ last_error_code: "not_found", points_used: 10, attempts: 1 });
     expect((await productOf(c.workspaceId, pid(13)))).toMatchObject({ availability: "unavailable", detail_level: "summary" });
-    expect(await usageOf(c.workspaceId)).toMatchObject({ used: 70, reserved: 0 }); expect(await ledgerBalanced(c.workspaceId)).toBe(true);
+    expect(await usageOf(c.workspaceId)).toMatchObject({ used: 80, reserved: 0 }); expect(await ledgerBalanced(c.workspaceId)).toBe(true);
     const retry = await retryAs(c, jobId);
     const j2 = await jobStatusIs(retry, "partially_failed");
     expect(j2.title).toMatch(/^Retry:/);

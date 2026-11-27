@@ -46,7 +46,7 @@ describe("hydrate with a real worker process", () => {
   it("kill -9 mid-run: saved products survive, the run resumes elsewhere, no duplicates, the dead worker's hold counts as spent", async () => {
     const victim = spawnWorker("hvictim");
     await waitFor("victim registered", async () => /worker started/.test(victim.out()), 20_000);
-    const c = await activeConn("mockdetailsnail_");                    // each product/query call takes 2.5 s
+    const c = await activeConn("mockstock_mockdetailsnail_");                    // each product/query call takes 2.5 s
     await jobStatusIs(await enqueueAs(c, { keyWord: "", maxPages: 1, pageSize: 20 }), "succeeded");
     expect(await catalogCount(c.workspaceId)).toBe(20);
     const jobId = await hydrateAs(c, [pid(1), pid(2), pid(3), pid(4)]);

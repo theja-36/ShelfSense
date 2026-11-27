@@ -117,7 +117,7 @@ function listRows(data: unknown): Record<string, unknown>[] {
   return rows.filter((r): r is Record<string, unknown> => !!r && typeof r === "object");
 }
 
-const filled = (rows: object[], field: string) => rows.filter((r) => (r as Record<string, unknown>)[field] !== undefined && (r as Record<string, unknown>)[field] !== "").length;
+const filled = (rows: object[], field: string) => rows.filter((r) => (r as Record<string, unknown>)[field] != null && (r as Record<string, unknown>)[field] !== "").length;
 
 function describeList(json: unknown): string[] {
   const env = EnvelopeSchema.safeParse(json);
@@ -200,10 +200,9 @@ export async function recordCj(o: RecordOptions): Promise<RecordResult> {
   const base = o.fetch ?? fetch;
   let last: Captured | undefined;
   const known = new Set<string>([o.apiKey]);
-  let extraQuery = "";
   const capture = (async (url: string, init?: RequestInit) => {
     last = undefined;
-    const res = await base(url + extraQuery, init);
+    const res = await base(url, init);
     const text = await res.text();
     last = { status: res.status, text };
     if (url.includes("/authentication/")) for (const v of secretsIn(text)) known.add(v);
@@ -255,13 +254,8 @@ export async function recordCj(o: RecordOptions): Promise<RecordResult> {
     return { json, value, error };
   }
 
-  const list = (name: string, q: ListQuery, features = "") => {
-    const asks = `GET /product/listV2 ${JSON.stringify(q)}${features ? ` + features=${features}` : ""}`;
-    return step(name, asks, LIST_V2_POINTS, async () => {
-      extraQuery = features ? `&features=${features}` : "";
-      try { return await client.listProducts(CONN, access!, q); } finally { extraQuery = ""; }
-    }, describeList);
-  };
+  const list = (name: string, q: ListQuery) =>
+    step(name, `GET /product/listV2 ${JSON.stringify(q)}`, LIST_V2_POINTS, () => client.listProducts(CONN, access!, q), describeList);
   const detail = (name: string, pid: string) =>
     step(name, `GET /product/query pid=${pid}`, PRODUCT_QUERY_POINTS, () => client.getProductDetail(CONN, access!, pid), (j) => describeDetail(j, pid));
 
@@ -298,7 +292,7 @@ export async function recordCj(o: RecordOptions): Promise<RecordResult> {
   // 4. searches
   const newest = await list("04-search-newest", { page: 1, pageSize: 20, orderBy: 3 });
   const filteredQuery: ListQuery = { page: 1, pageSize: 20, keyWord: "lamp", countryCode: "US", minPrice: 1, maxPrice: 20, orderBy: 3 };
-  const filteredRes = await list("05-search-filtered-with-categories", filteredQuery, "enable_category");
+  const filteredRes = await list("05-search-filtered", filteredQuery);
   if (filteredRes) {
     const rows = listRows((filteredRes.json as { data?: unknown } | undefined)?.data);
     const prices = rows.map((r) => parseFloat(String(r.sellPrice))).filter(Number.isFinite);

@@ -1,7 +1,8 @@
 /**
  * Every assumption about CJ response SHAPES lives in this file. CJ's own docs contradict themselves in places
  * (createTime/createrTime, token lifetimes), so schemas are permissive: unknown fields are allowed, numbers may arrive
- * as strings, `pointsInfo` may sit at the top level or inside `data`. Real fixtures are recorded in S9.
+ * as strings, `pointsInfo` may sit at the top level or inside `data`. Answers recorded from real CJ (S9a) are in
+ * test/fixtures/cj/; where they differ from CJ's docs, the comments below say what was seen.
  */
 import { z } from "zod";
 
@@ -59,10 +60,10 @@ export function parseExpiry(v: string | undefined, nowMs = Date.now()): Date | u
 }
 
 // ───────────────────────────── product/listV2 (discovery) ─────────────────────────────
-// ASSUMPTIONS (to be replaced by recorded real fixtures in S9): the docs describe listV2 as returning summary rows with
-// id, nameEn, sku, spu, bigImage, sellPrice, nowPrice, discountPrice(Rate), deliveryCycle, warehouseInventoryNum, supplierName,
-// listedNum, isVideo, saleStatus, createAt and category names. Rows have been seen both under data.content[].productList and as a
-// flat list, totals as `totalRecords` or `total`, and sellPrice as "1.20" or as a range "1.20 -- 3.40". All of that is accepted here.
+// SEEN (S9a): rows are under data.content[].productList; totalRecords/pageNumber are numbers; sellPrice is "7.13" or a range
+// "19.50 -- 30.50"; saleStatus "3". Category names are null unless features=enable_category is sent. createAt, supplierName,
+// deliveryCycle, spu and discountPriceRate were null on every row, nowPrice on all but one. orderBy=3 did NOT return the
+// newest products first. A flat list, `total`, and the other names below are still accepted in case CJ varies.
 
 /** Points CJ charges per product/listV2 call (CJ docs, verified). */
 export const LIST_V2_POINTS = 50;
@@ -165,9 +166,12 @@ export function mapListV2(env: Envelope): ListPage {
 
 
 // ───────────────────────────── product/query (hydrate) ─────────────────────────────
-/** Points CJ charges per product/query call (CJ docs, verified). One call returns the product, its variants and their stock. */
+/** Points CJ charges per product/query call (CJ docs, verified). CJ charges it even when the product is not found (seen S9a). */
 export const PRODUCT_QUERY_POINTS = 10;
 
+// SEEN (S9a): variants[].inventories and variants[].inventoryNum were null on every variant, so a real product is saved with no
+// stock. The inventories shape below comes from CJ's docs only. productImage is a JSON string; weights can be "500-1000";
+// the creation date is createrTime.
 export interface DetailInventory { country: string; total?: number | undefined; cj?: number | undefined; factory?: number | undefined }
 export interface DetailVariant {
   vid: string; sku?: string | undefined; key?: string | undefined; sellPrice?: number | undefined; weightG?: number | undefined;

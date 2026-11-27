@@ -35,14 +35,14 @@ Open `/app/sync` in the web app, pick filters and pages, **Start sync**. The `di
 * Daily budget: 60% of the CJ points total (default 50,000 when CJ has not reported one), UTC day; `npm run db:budget-check` (in `web/`) hammers it from parallel sessions.
 * Mock CJ serves a 250-product catalog (`MOCK-0001..0250`) and the markers below (put them inside the fake API key; ones ending in a number need a terminator such as `mockquota1_` because the key gets random hex appended):
   `mocklist503` (list always 503) · `mocklistflaky` (first 2 list calls 503) · `mocklistslow` (400 ms) · `mocklistsnail` (2.5 s, for kill -9 tests) · `mockquotaN` (one HTTP 429 on list call N+1) · `mockbadpageN` (page N answers 200 in an unreadable shape) · `mocktokexpire` (first list call says the token expired) · `mocklistempty` · `mocklistbad400`.
-* listV2 response shape is **assumed** (all assumptions live in `src/cj/schemas.ts`); it is verified against real CJ fixtures in S9.
+* listV2 shape was checked against real CJ (S9a, `test/fixtures/cj/`; notes in `src/cj/schemas.ts`). Category names need `features=enable_category`. Supplier, delivery time and creation date came back empty. `orderBy=3` is **not** newest first.
 
 ## Hydrate (S5a)
-Select products in `/app/catalog` and press **Load details**. The `hydrate` job calls CJ `product/query` once per product (10 points, one budget reservation each) and commits product detail, variants and stock per country atomically. At most 25 products per run; each product is tried 3 times, then dead-lettered, and the run goes on (`partially_failed` if any product failed). Re-running is idempotent (unchanged content writes nothing). `DISCOVERY_MAX_POINTS` also caps one hydrate run.
-* "Not found" (CJ code 1602001) is refunded, dead at once, and marks the catalog product unavailable. A 200 in an unreadable shape is charged and retried up to 3 times.
-* Extra mock CJ markers (inside the fake API key): `mockdetail503` · `mockdetailflaky` (first 2 detail calls 503) · `mockdetailslow` (400 ms) · `mockdetailsnail` (2.5 s, for kill -9 tests) · `mockgone` (product numbers that are multiples of 13 are "not found") · `mockbaddetail` (multiples of 11 answer 200 in an unreadable shape) · `mockdetailmutate` (stock changes on every call) · `mockdetailbad400` · `mocktokexpire` (also expires the token on the first detail call).
+Select products in `/app/catalog` and press **Load details**. The `hydrate` job calls CJ `product/query` once per product (10 points, one budget reservation each) and commits product detail, variants and stock per country atomically. **Real CJ sent no stock with product details** (S9a), so stock is unknown for real products. At most 25 products per run; each product is tried 3 times, then dead-lettered, and the run goes on (`partially_failed` if any product failed). Re-running is idempotent (unchanged content writes nothing). `DISCOVERY_MAX_POINTS` also caps one hydrate run.
+* "Not found" (CJ code 1602001) is charged like any call (real CJ does), dead at once, and marks the catalog product unavailable. A 200 in an unreadable shape is charged and retried up to 3 times.
+* Extra mock CJ markers (inside the fake API key): `mockdetail503` · `mockdetailflaky` (first 2 detail calls 503) · `mockdetailslow` (400 ms) · `mockdetailsnail` (2.5 s, for kill -9 tests) · `mockgone` (product numbers that are multiples of 13 are "not found") · `mockbaddetail` (multiples of 11 answer 200 in an unreadable shape) · `mockstock` (stock by country; without it stock is empty, like real CJ) · `mockdetailmutate` (stock changes on every call) · `mockdetailbad400` · `mocktokexpire` (also expires the token on the first detail call).
 * Product text is never logged: logs carry ids, counts and outcomes only. `npm run db:leak-check` (in `web/`) includes a product-text canary through this path.
-* `product/query` response shape is **assumed** (see `src/cj/schemas.ts`); verified against real CJ fixtures in S9.
+* `product/query` shape was checked against real CJ (S9a, `test/fixtures/cj/`), except stock by country, which comes from CJ's docs only.
 
 ## Scheduled updates and change alerts (S5b)
 Track products in `/app/catalog`, then switch on what you want under **Automatic updates** on `/app/sync` (admin only; both off by default).
@@ -63,7 +63,7 @@ Run by the account owner, on their own computer, in a terminal window. It needs 
 npm run record-cj
 ```
 * Asks for the CJ API key at a hidden prompt. The key is not taken from a file, argument or environment variable, and is never written.
-* Calls: sign in, renew token, categories, 4 searches, 3 product details, 1 missing product. About 240 points, never more than 300. Never logout, webhooks, subscriptions or orders.
+* Calls: sign in, renew token, categories, 4 searches, 3 product details, 1 missing product (charged too). About 240 points, never more than 300. Never logout, webhooks, subscriptions or orders.
 * Writes `cj-recordings/<time>/` at the project root (not tracked by git): `report.md` (which assumptions held) and one JSON file per answer.
 * Removed from the files: key, tokens, account id, request ids, points balance, supplier names, "my product" flags, products visible only to the account, IP and email addresses. If a key, token or account id would still be saved, everything is deleted. Product ids, names, prices and descriptions are kept: look through the files before sharing them with anyone.
 * `CJ_RECORD_BASE_URL` points it at the mock for testing (localhost only).

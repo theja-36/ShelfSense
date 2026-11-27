@@ -383,9 +383,9 @@ Not done on purpose: real CJ, hydrate / variants / inventory / import, schedules
 
 ### 9.17 S5a status — DELIVERED (hydrate: variants + stock, catalog browser, shortlist), awaiting S5b approval
 Built: `supabase/migrations/20261119000006_p5a_hydrate_catalog_selection.sql` — `hydrate` job kind (CJ `product/query`, 10 points per product, at most 25 products per run, per-product items `pid:<cj_pid>`, 3 attempts then `dead`, every product reserved / settled / released through the S4 budget, pool `cj`); detail columns on `catalog_products` (`description_text`, `weight_g`, `package_weight_g`, `image_urls`, `hydrated_at`, `detail_hash`, `hydrated_job`); tables `catalog_variants`, `catalog_inventory` (per variant and country) and `catalog_selections` (shortlist, cap 200); client functions `enqueue_hydrate` / `catalog_selection_set` / `catalog_selection_clear` (and `cancel_sync_job` / `request_retry_failed` now cover both run kinds); worker functions `hydrate_begin` / `hydrate_commit_product` / `hydrate_fail_item`; `complete_job` ends a hydrate run with failed or dead products as `partially_failed`. Web: `/app/catalog` (server-side search, category, price range, loaded / not loaded, sort, paging under RLS; viewers read-only), `/app/catalog/<pid>` (variants, size, weight, stock by country, plain-text description), shortlist with "Load details", and hydrate runs in the Sync page history.
-How it behaves: one product = one CJ call = one atomic commit (product detail + variants + stock + item + progress). A commit whose content hash is unchanged writes nothing ("unchanged"), so re-hydrating is idempotent but still spends the 10 points (CJ charges for the call). Variants no longer sent by CJ are removed only when nothing in that product was rejected or truncated. A product CJ no longer has is dead at once, **not charged**, and marked `availability = 'unavailable'`. A 200 in a shape we cannot read **is charged** and counted as a failed attempt. 503 / network / quota problems refund the hold and use the normal job backoff; a rejected request (HTTP 400) fails the run but never marks the connection broken. Crash / `kill -9`: the lease expires, another worker resumes, committed products are skipped, the dead worker's hold counts as spent.
+How it behaves: one product = one CJ call = one atomic commit (product detail + variants + stock + item + progress). A commit whose content hash is unchanged writes nothing ("unchanged"), so re-hydrating is idempotent but still spends the 10 points (CJ charges for the call). Variants no longer sent by CJ are removed only when nothing in that product was rejected or truncated. A product CJ no longer has is dead at once, charged (corrected in S9a, §9.25; it was first built as not charged), and marked `availability = 'unavailable'`. A 200 in a shape we cannot read **is charged** and counted as a failed attempt. 503 / network / quota problems refund the hold and use the normal job backoff; a rejected request (HTTP 400) fails the run but never marks the connection broken. Crash / `kill -9`: the lease expires, another worker resumes, committed products are skipped, the dead worker's hold counts as spent.
 Deviations from the S5a scope: (1) `pages_planned` is reused as "items planned" for hydrate runs (the UI says products); (2) item keys are `pid:<cj_pid>` for hydrate vs `page:N` for discovery; (3) the description is stored as **plain text** (tags removed, entities decoded, `<` `>` stay encoded) and must never be rendered as HTML; (4) images are stored (`image_urls`, https only) but not rendered and there is still no host allow-list; (5) one hydrate run per connection at a time — a second click is refused with `sync_busy`, lists are never merged; (6) a per-run points cap uses `DISCOVERY_MAX_POINTS` (default 500); (7) "import" in S5a means shortlist + hydrate inside the catalog only — there is no bridge to the Phase 2 pipeline yet.
-Assumed, not verified: the `product/query` response shape and the not-found code (1602001) are assumptions held in `worker/src/cj/schemas.ts`; real fixtures arrive in S9.
+Assumed, not verified: the `product/query` response shape and the not-found code (1602001) are assumptions held in `worker/src/cj/schemas.ts`; real fixtures arrive in S9. (Checked in S9a, §9.25.)
 Not done on purpose: webhooks, scheduled refresh, tracking, subscriptions, CJ-side teardown (S5b); the "send to pipeline" bridge (S5c); budget UI beyond the meter, `ai` pool, Anthropic, real CJ, deploy.
 Rollback: `supabase/rollbacks/20261119_p5a_hydrate_catalog_selection_down.sql` (deletes hydrate jobs, drops the tables / columns / functions, restores the S4 functions). Verified: after the rollback the 476 earlier database tests pass, then the migration re-applies cleanly (599 tests).
 
@@ -523,7 +523,7 @@ Behaviour changes to know:
 Differences from the plan: no separate per-run points limit (at most 5 pages, so at most 250 points); no CJ listing-date filter (sorted by newest instead).
 
 Known limits:
-- **Newest-first is unverified.** It uses CJ `orderBy=3` (create time); the direction can only be confirmed with a real CJ account (S9). If it is oldest-first, scheduled searches would keep finding the same old products.
+- **Newest-first does not work** (found in S9a, §9.25). `orderBy=3` returns products in no date order, so scheduled searches do not look for the newest products. Open.
 - A page already being fetched finishes before a scheduled run gives way. Automatic product updates do not give way.
 - The CJ outage wait is per connection and shared with automatic updates.
 - "Run now" stays clickable with no points left; the run is then refused with a message.
@@ -600,21 +600,44 @@ Trying one real product (yours to do, billed to your key): with the local databa
 
 Rollback: `supabase/rollbacks/20261127_s8b_claude_copy_down.sql`, together with reverting the engine and web code, and before any older rollback. Drafts, request history and limits are deleted.
 
-### 9.25 S9a status — IN PROGRESS (check against real CJ): recording script ready, waiting for the owner's run
-**No real CJ call has been made yet.** S9 is split: S9a (this check), S9b (get ready to deploy, local only), S9c (deploy a closed beta). Only S9a is approved.
+### 9.25 S9a status — RECORDED AND CHECKED against real CJ; two assumptions failed that need a decision
+S9 is split: S9a (this check), S9b (get ready to deploy, local only), S9c (deploy a closed beta). Only S9a is approved.
 
 Done:
 - The whole project is under local version control (nothing pushed). The earlier `web/` repository held only the starter commit; a copy is in `.backups/` (not tracked).
 - `worker/scripts/record-cj.ts` (`npm run record-cj`, see `worker/README.md`): read-only calls through the engine's own CJ client, hidden key prompt, 300-point cap, account details removed from what is saved.
+- The owner recorded real CJ on 2026-11-27: 240 points, every call charged as CJ documents. Trimmed answers are test fixtures (`worker/test/fixtures/cj/`).
+- The engine and the mock CJ were corrected where CJ differed (below).
 
-Left, after the owner runs it: correct the engine and mock where CJ differs, keep recorded answers as test fixtures, and list which assumptions held. Optional: one real Claude draft with the owner's key, to record its cost.
+**Which assumptions held**
 
-To check, from CJ's current documentation (not yet confirmed with an account):
-1. `listV2` returns category names only with `features=enable_category`; the engine does not send it.
-2. `openId` is documented as a long number. If it exceeds what JSON parsing keeps exactly, webhook signature checks would fail.
-3. `listV2` sorts descending by default, so `orderBy=3` should be newest first.
-4. `product/query` documents `productImageSet` and `createrTime`; variant stock appears in the example but not in the field table.
-5. Access tokens are documented as lasting 180 days.
+Held:
+- Sign-in, renewal and the category list work. Both tokens last 180 days.
+- `openId` is a short number (5 digits) and survives JSON parsing. `pointsInfo` is at the top level.
+- Search: rows under `data.content[].productList`; ids pass the engine's pattern (several id formats); price ranges as "19.50 -- 30.50"; the price filter was honoured.
+- Product details: variants with SKU, option name, price, weight and size; images; description.
+- "Not found" is code 1602001.
+- Points per call: search 50, product 10, sign-in / renew / categories 0.
+
+Failed, **fixed**:
+- Category names are null unless the search sends `features=enable_category`. The engine now sends it. Products synced earlier get names when synced again.
+- A "not found" product call **is charged** 10 points. The engine refunded it, so its count ran lower than CJ's. It now counts it.
+- The recording script's report counted a null category name as present.
+
+Failed, **open: needs a decision**:
+1. **Product details carry no stock.** `variants[].inventories` and `inventoryNum` were null on all 10 variants of 3 products. For real products: stock by country is empty, the stock rule says "unknown", the warehouse part of the logistics score has nothing to go on, and **Shopify export writes 0 stock**. CJ documents a separate call, `product/stock/getInventoryByPid` (10 points), not yet tried. Using it would double the cost of loading details (10 → 20 points a product).
+2. **`orderBy=3` is not "newest first".** The search sends no creation dates (`createAt` null). The ids encode one: the "newest" results ran from 2021 to 2024 in no order, while products from 2026 exist. So **saved searches do not look for the newest products**, contrary to §9.22: a repeated run is not looking at new listings and can miss them. CJ documents `timeStart` / `timeEnd` (listing date) and `productFlag=1` (new products), neither tried.
+
+Other things seen (nothing changed):
+- Search rows have no supplier name, delivery time or SPU, so "delivery time unknown" applies to real products and the supplier column is empty.
+- A nonsense keyword still returned 501 products (CJ appears to split on hyphens and match loosely). What an empty result looks like is still unseen.
+- Search rows carry `warehouseInventoryNum` (total stock, not by country); the engine does not keep it.
+- Renewing a still-valid token returned the same tokens. What renewing a revoked one does is unseen.
+- A 5-digit `openId` makes CJ's webhook signature a weak check: the secret path in the callback address is the real protection, and `openId` is hidden from logs by field name, not by value. To settle in S9c.
+
+Mock CJ now matches the above (stock only with the `mockstock` marker; `orderBy` ignored). Kept different on purpose and listed in its header: `openId` is a string, renewal returns a new token, the category list is empty, keywords match exactly.
+
+Not checked: stock by country anywhere, webhooks and subscriptions (setting them could overwrite another tool's alert settings; S9c), rate-limit and out-of-points answers, an account with a different points level. One real Claude draft with the owner's key (optional) was not done.
 
 **First real run (2026-11-27): stopped at sign-in.** CJ rejected the key with code 1600005 ("APIkey is wrong"), HTTP 200, `success: false`, `pointsInfo` at the top level. 0 points used. Nothing else is checked yet.
 - Bug found and fixed: the engine did not know 1600005 and would have retried a wrong key as an unknown error instead of telling the user. 1600004, 1600005, 1600006, 1600008 and 1601000 (CJ's documented key and account failures) now mean "invalid credentials". Only 1600005 has been seen for real. The mock now answers a wrong key with it, and the recorded answer is a test fixture (`worker/test/fixtures/cj/`).
@@ -622,6 +645,6 @@ To check, from CJ's current documentation (not yet confirmed with an account):
 - After the fix: engine unit 269 and integration 92, type check, build. Database and web tests not rerun (no change there).
 - Noticed, not changed: the engine treats 1604000 as "points used up"; CJ's list says it means the money balance is too low (an order error, which the engine's calls should not meet).
 
-Left out of the recording: webhooks and subscriptions (setting them could overwrite another tool's alert settings; S9c).
+Verification after the full recording (2026-11-27, local only): engine unit 277 and integration 93, type check, build; deliberate-break checks 8/8 (engine, script and mapping). Database and web tests not rerun (no web or database code changed).
 
-Verification (2026-11-27, local only): engine unit 263 (10 new), type check, build; deliberate-break checks 12/12 plus the final "delete everything" check; the hidden prompt driven in a real terminal against the mock. Database, web and integration tests were not rerun: no engine, web or database code changed. One of about 35 unit-test runs had a single failure on a heavily loaded machine; the test was not identified and 31 later runs passed.
+Verification of the recording script before the run: engine unit 263 (10 new), type check, build; deliberate-break checks 12/12 plus the final "delete everything" check; the hidden prompt driven in a real terminal against the mock. Database, web and integration tests were not rerun: no engine, web or database code changed. One of about 35 unit-test runs had a single failure on a heavily loaded machine; the test was not identified and 31 later runs passed.

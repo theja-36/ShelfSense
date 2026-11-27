@@ -17,9 +17,10 @@
  * Markers that act on product/query (hydrate), 10 points per answered call:
  *   mockdetail503    HTTP 503 on every detail call     mockdetailflaky  HTTP 503 for the first 2 detail calls
  *   mockdetailslow   400 ms per call                   mockdetailsnail  2.5 s per call (for kill -9 tests)
- *   mockgone         products numbered a multiple of 13 answer 1602001 "not found" (not charged)
+ *   mockgone         products numbered a multiple of 13 answer 1602001 "not found" (charged, as real CJ does)
  *   mockbaddetail    products numbered a multiple of 11 answer 200 with an unreadable body (charged)
- *   mockdetailmutate stock changes on every call for the same product (content hash changes)
+ *   mockstock        variants carry stock by country (the shape in CJ's docs). WITHOUT it stock is null, as real CJ answered
+ *   mockdetailmutate (includes stock) stock changes on every call for the same product (content hash changes)
  *   mockdetailbad400 detail calls answer HTTP 400 (a request CJ rejects)
  *   mocktokexpire    (also) the first detail call with the issued token answers 1600001
  * Address-limit faults on a connection that already works (the marker names the call that is refused):
@@ -36,6 +37,10 @@
  * (as CJ does) and posts it to the registered callback; answers {"status":<http status of the receiver>}.
  * The fake catalog has 250 products (MOCK-0001..MOCK-0250; every 7th is a "watch", every 5th has a video); each successful list call
  * costs 50 points and pointsInfo.usedToday grows accordingly (HTTP 429 when the points would run out).
+ * Matched to real CJ (S9a): category names only with features=enable_category; createAt, supplierName, deliveryCycle, spu,
+ * nowPrice and discountPriceRate are null; orderBy=3 promises no order; product/query charges a "not found".
+ * Still different from real CJ, on purpose: openId is a string (real: a number); renewing gives a new access token (real
+ * gave the same one while it was still valid); getCategory is empty; a keyword matches the whole title exactly.
  * Account identity (openId) is derived from the user number before "@api@", so two keys with the same number are
  * "the same CJ account". POST /__control {"reset":true} clears counters; GET /__stats shows counters (never secrets).
  */
@@ -78,25 +83,25 @@ const product = (i: number) => {
   const n = String(i).padStart(4, "0");
   const kind = i % 7 === 0 ? "Watch" : i % 3 === 0 ? "Phone case" : "Desk lamp";
   return {
-    id: `MOCK-${n}`, nameEn: `${kind} model ${n}`, sku: `CJ-SKU-${n}`, spu: `CJ-SPU-${n}`, bigImage: `https://cc-west-usa.oss-us-west-1.aliyuncs.com/mock/${n}.jpg`,
-    sellPrice: i % 4 === 0 ? `${(1 + (i % 9)).toFixed(2)} -- ${(3 + (i % 9)).toFixed(2)}` : (1 + (i % 9) + 0.5).toFixed(2), nowPrice: (1 + (i % 9) + 0.25).toFixed(2),
-    discountPriceRate: i % 10 === 0 ? "15" : undefined, deliveryCycle: i % 2 ? "3-5" : "7-10", warehouseInventoryNum: 100 + i, supplierName: `Mock Supplier ${i % 5}`,
-    listedNum: i * 3, isVideo: i % 5 === 0 ? 1 : 0, saleStatus: "3", createAt: 1_700_000_000_000 + i * 86_400_000, categoryId: `CAT-${i % 4}`,
-    oneCategoryName: "Home", twoCategoryName: kind === "Watch" ? "Watches" : "Lighting", threeCategoryName: "Mock",
+    id: `MOCK-${n}`, nameEn: `${kind} model ${n}`, sku: `CJ-SKU-${n}`, spu: null, bigImage: `https://cc-west-usa.oss-us-west-1.aliyuncs.com/mock/${n}.jpg`,
+    sellPrice: i % 4 === 0 ? `${(1 + (i % 9)).toFixed(2)} -- ${(3 + (i % 9)).toFixed(2)}` : (1 + (i % 9) + 0.5).toFixed(2), nowPrice: null,
+    discountPriceRate: null, deliveryCycle: null, warehouseInventoryNum: 100 + i, supplierName: null,
+    listedNum: i * 3, isVideo: i % 5 === 0 ? 1 : 0, saleStatus: "3", createAt: null, categoryId: `CAT-${i % 4}`,
+    oneCategoryName: "Home" as string | null, twoCategoryName: (kind === "Watch" ? "Watches" : "Lighting") as string | null, threeCategoryName: "Mock" as string | null,
   };
 };
-const detail = (i: number, mutate: number) => {
+const detail = (i: number, withStock: boolean, mutate: number) => {
   const n = String(i).padStart(4, "0");
   const variants = Array.from({ length: 2 + (i % 3) }, (_, k) => ({
     vid: `V-${n}-${k + 1}`, variantSku: `CJ-SKU-${n}-${k + 1}`, variantKey: ["Blue-S", "Red-M", "Green\tL", "Black-XL"][k], variantSellPrice: (1.5 + k + (i % 5)).toFixed(2),
-    variantWeight: 100 + k * 10, variantLength: 120, variantWidth: 80, variantHeight: 20 + k,
-    inventories: [
+    variantWeight: 100 + k * 10, variantLength: 120, variantWidth: 80, variantHeight: 20 + k, inventoryNum: null,
+    inventories: withStock ? [
       { countryCode: "US", totalInventory: 100 + i + mutate, cjInventory: 60, factoryInventory: 40 + i },
       { countryCode: "CN", totalInventory: 500 + k, cjInventory: 300, factoryInventory: 200 + k },
-    ],
+    ] : null,
   }));
   return {
-    pid: `MOCK-${n}`, productNameEn: `Product ${n}`, productSku: `CJ-SKU-${n}`,
+    pid: `MOCK-${n}`, productNameEn: `Product ${n}`, productSku: `CJ-SKU-${n}`, createrTime: "2026-01-15T00:00:00+08:00",
     productImage: JSON.stringify([1, 2, 3].map((x) => `https://cc-west-usa.oss-us-west-1.aliyuncs.com/mock/${n}-${x}.jpg`)),
     productWeight: "120.00-150.00", packingWeight: "180", description: `<p>Mock <b>product</b> ${n} &amp; more</p><script>alert(1)</script>`, variants,
   };
@@ -197,7 +202,7 @@ export async function startMockCj(port = 0): Promise<MockCj> {
       if (marker.includes("mockbadshape")) return ok(res, { openId: "x", somethingElse: true });
       const access = tokenFor(key); issued.add(access); tokenMarker.set(access, marker); tokenKey.set(access, key); refreshMarker.set("mockref-" + sha("r" + key).slice(0, 40), marker + "|" + key);
       return ok(res, {
-        openId: "open-" + user, accessToken: access, accessTokenExpiryDate: new Date(Date.now() + 15 * 86400e3).toISOString(),
+        openId: "open-" + user, accessToken: access, accessTokenExpiryDate: new Date(Date.now() + 180 * 86400e3).toISOString(),
         refreshToken: "mockref-" + sha("r" + key).slice(0, 40), refreshTokenExpiryDate: new Date(Date.now() + 180 * 86400e3).toISOString(), createDate: new Date().toISOString(),
       });
     }
@@ -206,7 +211,8 @@ export async function startMockCj(port = 0): Promise<MockCj> {
       if (!rt.startsWith("mockref-") || rt.includes("expired")) return fail(res, 1600003, "Refresh token is invalid");
       const access = "mocktok-" + sha("n" + rt + Date.now()).slice(0, 40); issued.add(access);
       const rm = refreshMarker.get(rt); if (rm) { const [mk, ky] = rm.split("|") as [string, string]; tokenMarker.set(access, mk); tokenKey.set(access, ky); }
-      return ok(res, { accessToken: access, accessTokenExpiryDate: new Date(Date.now() + 15 * 86400e3).toISOString(), refreshToken: rt, refreshTokenExpiryDate: new Date(Date.now() + 180 * 86400e3).toISOString() });
+      const owner = openIdOfToken(access);
+      return ok(res, { ...(owner ? { openId: owner } : {}), accessToken: access, accessTokenExpiryDate: new Date(Date.now() + 180 * 86400e3).toISOString(), refreshToken: rt, refreshTokenExpiryDate: new Date(Date.now() + 180 * 86400e3).toISOString() });
     }
     if (path.endsWith("/product/getCategory")) {
       const t = String(req.headers["cj-access-token"] ?? "");
@@ -240,10 +246,11 @@ export async function startMockCj(port = 0): Promise<MockCj> {
       const lo = q.get("startSellPrice"), hi = q.get("endSellPrice");
       if (lo) all = all.filter((p) => Number(String(p.sellPrice).split(" ")[0]) >= Number(lo));
       if (hi) all = all.filter((p) => Number(String(p.sellPrice).split(" ")[0]) <= Number(hi));
-      if (q.get("orderBy") === "3") all.reverse();
+      // orderBy is accepted and ignored: real CJ's orderBy=3 was not newest first (S9a), so nothing may depend on an order
       if (marker.includes("mocklistempty")) all = [];
-      const slice = all.slice((page - 1) * size, page * size);
-      return ok(res, { pageNum: page, pageSize: size, total: all.length, content: [{ productList: slice, keyWord: kw }] });
+      const named = (q.get("features") ?? "").split(",").includes("enable_category");
+      const slice = all.slice((page - 1) * size, page * size).map((p) => (named ? p : { ...p, oneCategoryName: null, twoCategoryName: null, threeCategoryName: null }));
+      return ok(res, { pageSize: size, pageNumber: page, totalRecords: all.length, totalPages: Math.ceil(all.length / size), content: [{ productList: slice, keyWord: kw }] });
     }
     if (path.endsWith("/product/query")) {
       const t = String(req.headers["cj-access-token"] ?? "");
@@ -257,15 +264,18 @@ export async function startMockCj(port = 0): Promise<MockCj> {
       if (marker.includes("mockdetailflaky") && detailCalls <= 2) return fail(res, 5000, "upstream error", 503);
       const pid = new URL(req.url ?? "", "http://x").searchParams.get("pid") ?? "";
       const m = /^MOCK-(\d{4})$/.exec(pid); const i = m ? Number(m[1]) : 0;
-      if (!i || i > CATALOG_SIZE) return fail(res, 1602001, "Product not found");
-      if (marker.includes("mockgone") && i % 13 === 0) return fail(res, 1602001, "Product not found");
       if (listCharged + 10 > TOTAL_POINTS - BASE_USED) return fail(res, 1600201, "insufficient points", 429, { pointsInfo: { usedToday: TOTAL_POINTS, remaining: 0, total: TOTAL_POINTS } });
+      if (!i || i > CATALOG_SIZE || (marker.includes("mockgone") && i % 13 === 0)) {
+        listCharged += 10;                                                                    // real CJ charges a "not found" too
+        return fail(res, 1602001, `Product not found: pid:${pid.slice(0, 64)}`, 200, { success: false, pointsInfo: points() });
+      }
       if (marker.includes("mockdetailslow")) await new Promise((r) => setTimeout(r, 400));
       if (marker.includes("mockdetailsnail")) await new Promise((r) => setTimeout(r, 2500));
       listCharged += 10;                                                                      // CJ charges every answered call
       const seen = (detailPerPid.get(pid) ?? 0) + 1; detailPerPid.set(pid, seen);
       if (marker.includes("mockbaddetail") && i % 11 === 0) return ok(res, { unexpected: "shape" });
-      return ok(res, detail(i, marker.includes("mockdetailmutate") ? seen : 0));
+      const mutate = marker.includes("mockdetailmutate");
+      return ok(res, detail(i, mutate || marker.includes("mockstock"), mutate ? seen : 0));
     }
     if (path.endsWith("/webhook/set") || path.endsWith("/webhook/product/subscribe") || path.endsWith("/webhook/product/unsubscribe")) {
       const t = String(req.headers["cj-access-token"] ?? "");

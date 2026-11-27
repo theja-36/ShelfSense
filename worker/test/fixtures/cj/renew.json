@@ -1,0 +1,25 @@
+{
+  "request": "POST /authentication/refreshAccessToken",
+  "httpStatus": 200,
+  "bytes": 1561,
+  "body": {
+    "code": 200,
+    "result": true,
+    "message": "Success",
+    "data": {
+      "openId": 1000000001,
+      "accessToken": "recorded-accessToken-000000000000",
+      "accessTokenExpiryDate": "2027-05-26T22:13:18+08:00",
+      "refreshToken": "recorded-refreshToken-000000000000",
+      "refreshTokenExpiryDate": "2027-05-26T22:13:18+08:00",
+      "createDate": "2026-11-27T22:13:18+08:00"
+    },
+    "requestId": "recorded-request-id",
+    "pointsInfo": {
+      "total": 50000,
+      "usedToday": 0,
+      "remaining": 50000
+    },
+    "success": true
+  }
+}

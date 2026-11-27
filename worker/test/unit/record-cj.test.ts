@@ -50,7 +50,7 @@ describe("against the mock CJ", () => {
     expect(auth.body.data.accessToken).toBe("recorded-accessToken-000000000000");
     expect(auth.body.pointsInfo.total).toBe(50_000);
 
-    expect(r.report).toContain("order: newest first");
+    expect(r.report).toContain("creation time present on 0/20; order: not enough rows");   // null, as real CJ sends it
     expect(r.report).toContain("skipped: no third-level category id found");
     expect(r.report).toContain("engine read 20 rows, rejected 0");
     expect(r.report).toContain('engine treats it as "not_found"');
@@ -105,7 +105,7 @@ function documented(o: { chargePerSearch?: number; tokenField?: string } = {}) {
     if (u.pathname.endsWith("/getCategory")) return send([{ categoryFirstName: "Home", categoryFirstList: [{ categorySecondName: "Lighting", categorySecondList: [{ categoryId: "CAT-3RD", categoryName: "Lamps" }] }] }]);
     if (u.pathname.endsWith("/listV2")) {
       used += o.chargePerSearch ?? 50;
-      return send({ pageNumber: 1, totalRecords: 3, content: [{ productList: [row("P-1"), row("P-2", { authorityStatus: "0", nameEn: "PRIVATE SOURCED THING" }), row("P-3")] }] });
+      return send({ pageNumber: 1, totalRecords: 3, content: [{ productList: [row("P-1", { threeCategoryName: null }), row("P-2", { authorityStatus: "0", nameEn: "PRIVATE SOURCED THING" }), row("P-3", { threeCategoryName: "Lamps" })] }] });
     }
     used += 10;
     const pid = u.searchParams.get("pid")!;
@@ -126,14 +126,15 @@ describe("answers shaped like CJ's documentation", () => {
     expect(r.report).toContain("openId: number with 20 digits; IS CHANGED BY JSON PARSING");
     expect(r.report).toContain("Rows visible only to this account and left out of the files: 4.");          // one in each of the 4 searches
     expect(r.report).toContain("createTime absent, createrTime present");
-    const search = (await file("05-search-filtered-with-categories.json")).body.data.content[0].productList;
+    expect(r.report).toContain("category names present on 1/3");                          // a null name is not a name
+    const search = (await file("05-search-filtered.json")).body.data.content[0].productList;
     expect(search).toHaveLength(2);
     expect(search[0]).toMatchObject({ supplierName: "Supplier", myProduct: false, isCollect: 0, sellPrice: "11.85" });
     // the private product is never looked up either
     expect(d.paths.filter((p) => p.includes("pid=P-2"))).toEqual([]);
-    // category search happens when CJ has categories, and only the filtered search asks for category names
+    // category search happens when CJ has categories; every search asks for category names, once, as the engine does
     expect(d.paths.filter((p) => p.startsWith("/product/listV2"))).toHaveLength(4);
-    expect(d.paths.filter((p) => p.includes("features=enable_category"))).toHaveLength(1);
+    expect(d.paths.filter((p) => p.split("features=enable_category").length === 2)).toHaveLength(4);
     expect(r.pointsPlanned).toBe(4 * 50 + 3 * 10);       // only two public products here, plus the missing one
     expect(r.pointsPlanned).toBeLessThanOrEqual(POINT_CAP);
   });
