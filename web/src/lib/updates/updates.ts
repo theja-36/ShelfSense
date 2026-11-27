@@ -1,0 +1,69 @@
+/**
+ * Pure helpers for "Automatic updates" (scheduled refresh and CJ change alerts). No I/O, unit-tested.
+ * The database is the authority for every rule here; these give typed input and fixed, user-safe text.
+ */
+import { z } from "zod";
+import { utcWhen } from "../budget/budget";
+import { HYDRATE_POINTS } from "../catalog/catalog";
+
+export const REFRESH_HOURS = [6, 12, 24, 48, 168] as const;
+export const REFRESH_LABEL: Record<(typeof REFRESH_HOURS)[number], string> = {
+  6: "Every 6 hours", 12: "Every 12 hours", 24: "Once a day", 48: "Every 2 days", 168: "Once a week",
+};
+
+/** Points a day the schedule would use if every tracked product is re-read on time (rounded up). */
+export const refreshPointsPerDay = (tracked: number, hours: number) => (tracked > 0 && hours > 0 ? Math.ceil((tracked * HYDRATE_POINTS * 24) / hours) : 0);
+
+export const RefreshInput = z.object({
+  connectionId: z.uuid(),
+  hours: z.enum(["off", "6", "12", "24", "48", "168"]).transform((v) => (v === "off" ? null : Number(v))),
+});
+export const AlertsInput = z.object({ connectionId: z.uuid(), enabled: z.enum(["true", "false"]).transform((v) => v === "true") });
+
+export interface AlertsView { tone: "good" | "live" | "warn" | "idle"; label: string; body: string; canEnable: boolean; canDisable: boolean }
+
+export function alertsView(state: string | null | undefined): AlertsView {
+  switch (state) {
+    case "pending": return { tone: "live", label: "Turning on…", body: "The sync engine is registering the alert address with CJ.", canEnable: false, canDisable: true };
+    case "on": return { tone: "good", label: "On", body: "CJ tells us when a tracked product or its stock changes, and we re-read it.", canEnable: false, canDisable: true };
+    case "disabling": return { tone: "live", label: "Turning off…", body: "The sync engine is removing the alert address and product subscriptions at CJ.", canEnable: false, canDisable: false };
+    case "closed": return { tone: "warn", label: "Closed by CJ", body: "CJ stopped sending alerts. Turn them on again, or turn them off.", canEnable: true, canDisable: true };
+    default: return { tone: "idle", label: "Off", body: "CJ does not send us anything about your products.", canEnable: true, canDisable: false };
+  }
+}
+
+/** Why the last attempt to change alerts at CJ failed. Chosen by code from this table; the stored message is never shown. */
+export function alertsFailureText(code: string | null | undefined): string {
+  switch (code) {
+    case "webhook_url_missing": return "The sync engine has no public web address configured, so CJ has nowhere to send alerts.";
+    case "cj_rejected_webhook": return "CJ did not accept the alert address.";
+    case "budget_exceeded": return "Today’s CJ points limit was reached. It resets at 00:00 UTC.";
+    case "invalid_credentials": return "CJ rejected your key. Replace it in Settings → Integrations.";
+    case "connection_not_active": return "Your CJ connection isn’t active. Check it in Settings → Integrations.";
+    case "cj_unavailable": case "network": return "CJ couldn’t be reached.";
+    case "cj_unreadable": return "CJ answered in a format we couldn’t read.";
+    case "cj_rejected": return "CJ rejected the request.";
+    default: return "The change didn’t finish.";
+  }
+}
+
+const WAIT_REASON: Record<string, string> = {
+  cj_unavailable: "CJ couldn’t be reached",
+  ip_limit: "CJ didn’t allow access from our server address",
+  rate_limit: "CJ asked us to slow down",
+  quota: "your CJ points had run out",
+};
+
+/** Shown while scheduled work waits out a problem on CJ's side. Null when there is no wait left. */
+export function waitingText(reason: string | null | undefined, until: string | null | undefined, now: number = Date.now(), what: string = "Automatic updates"): string | null {
+  const at = until ? Date.parse(until) : NaN;
+  if (!until || !Number.isFinite(at) || at <= now) return null;
+  const why = (reason && WAIT_REASON[reason]) || "CJ had a problem";
+  return `${what} are waiting because ${why}. They stay on and try again after ${utcWhen(until, new Date(now).toISOString().slice(0, 10))}.`;
+}
+
+/** Shown when the schedule was switched off by itself. */
+export function pausedText(code: string | null | undefined): string {
+  const why = code === "invalid_credentials" || code === "connection_not_active" || code === "cj_unavailable" || code === "network" ? ` ${alertsFailureText(code)}` : "";
+  return `Scheduled updates were turned off after 5 runs failed in a row.${why} Choose a schedule to start again.`;
+}

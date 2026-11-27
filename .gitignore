@@ -1,0 +1,19 @@
+# Secrets: never committed. Only the example files, which hold no values.
+.env
+.env.*
+!.env.example
+*.pem
+
+# Local only
+.DS_Store
+.backups/
+.claude/settings.local.json
+
+# Recorded answers from a real CJ account: reviewed by hand before any part is copied into the tests
+cj-recordings/
+
+# Built or downloaded
+node_modules/
+.next/
+dist/
+coverage/
