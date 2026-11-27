@@ -57,6 +57,17 @@ curl -X POST http://127.0.0.1:8899/__emit -H 'content-type: application/json' -d
 * Extra mock markers: `mockwebhookbad` (callback refused) · `mockwebhook503` · `mocksubrefuse` (some products refused) · `mocksublimit` (subscription limit error) · `mocksubsnail` (slow subscribe, for kill -9 tests).
 * Webhook shapes and error codes are **assumed from CJ's public docs**; verified against real CJ in S9. Before connecting a real account, check how `/webhook/set` treats topics that are left out.
 
+## Recording real CJ answers (S9a)
+Run by the account owner, on their own computer, in a terminal window. It needs `npm install` and nothing else: no database, no engine, no web app.
+```bash
+npm run record-cj
+```
+* Asks for the CJ API key at a hidden prompt. The key is not taken from a file, argument or environment variable, and is never written.
+* Calls: sign in, renew token, categories, 4 searches, 3 product details, 1 missing product. About 240 points, never more than 300. Never logout, webhooks, subscriptions or orders.
+* Writes `cj-recordings/<time>/` at the project root (not tracked by git): `report.md` (which assumptions held) and one JSON file per answer.
+* Removed from the files: key, tokens, account id, request ids, points balance, supplier names, "my product" flags, products visible only to the account, IP and email addresses. If a key, token or account id would still be saved, everything is deleted. Product ids, names, prices and descriptions are kept: look through the files before sharing them with anyone.
+* `CJ_RECORD_BASE_URL` points it at the mock for testing (localhost only).
+
 ## Tests
 ```bash
 npm run typecheck && npm run test:unit        # no database needed

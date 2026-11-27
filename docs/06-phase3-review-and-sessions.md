@@ -599,3 +599,23 @@ Verification (2026-11-27, local only): database tests 1339; web unit 104; engine
 Trying one real product (yours to do, billed to your key): with the local database, mock CJ and web app running, start the engine with `ARCATIC_ANTHROPIC_BASE_URL=https://api.anthropic.com npm run worker`, enter your key under Integrations, load a product into the pipeline and press "Write with Claude". CJ stays on the mock.
 
 Rollback: `supabase/rollbacks/20261127_s8b_claude_copy_down.sql`, together with reverting the engine and web code, and before any older rollback. Drafts, request history and limits are deleted.
+
+### 9.25 S9a status — IN PROGRESS (check against real CJ): recording script ready, waiting for the owner's run
+**No real CJ call has been made yet.** S9 is split: S9a (this check), S9b (get ready to deploy, local only), S9c (deploy a closed beta). Only S9a is approved.
+
+Done:
+- The whole project is under local version control (nothing pushed). The earlier `web/` repository held only the starter commit; a copy is in `.backups/` (not tracked).
+- `worker/scripts/record-cj.ts` (`npm run record-cj`, see `worker/README.md`): read-only calls through the engine's own CJ client, hidden key prompt, 300-point cap, account details removed from what is saved.
+
+Left, after the owner runs it: correct the engine and mock where CJ differs, keep recorded answers as test fixtures, and list which assumptions held. Optional: one real Claude draft with the owner's key, to record its cost.
+
+To check, from CJ's current documentation (not yet confirmed with an account):
+1. `listV2` returns category names only with `features=enable_category`; the engine does not send it.
+2. `openId` is documented as a long number. If it exceeds what JSON parsing keeps exactly, webhook signature checks would fail.
+3. `listV2` sorts descending by default, so `orderBy=3` should be newest first.
+4. `product/query` documents `productImageSet` and `createrTime`; variant stock appears in the example but not in the field table.
+5. Access tokens are documented as lasting 180 days.
+
+Left out of the recording: webhooks and subscriptions (setting them could overwrite another tool's alert settings; S9c).
+
+Verification (2026-11-27, local only): engine unit 263 (10 new), type check, build; deliberate-break checks 12/12 plus the final "delete everything" check; the hidden prompt driven in a real terminal against the mock. Database, web and integration tests were not rerun: no engine, web or database code changed. One of about 35 unit-test runs had a single failure on a heavily loaded machine; the test was not identified and 31 later runs passed.

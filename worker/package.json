@@ -9,6 +9,7 @@
   },
   "scripts": {
     "worker": "node --env-file=.env --import tsx src/index.ts",
+    "record-cj": "tsx scripts/record-cj.ts",
     "mock-cj": "tsx test/mock-cj/server.ts",
     "mock-anthropic": "tsx test/mock-anthropic/server.ts",
     "build": "tsc -p tsconfig.build.json",
