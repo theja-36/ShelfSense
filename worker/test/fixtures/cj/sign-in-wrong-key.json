@@ -1,0 +1,18 @@
+{
+  "request": "POST /authentication/getAccessToken",
+  "httpStatus": 200,
+  "bytes": 223,
+  "body": {
+    "code": 1600005,
+    "result": false,
+    "message": "APIkey is wrong, please check and try again",
+    "data": null,
+    "requestId": "recorded-request-id",
+    "pointsInfo": {
+      "total": 50000,
+      "usedToday": 0,
+      "remaining": 50000
+    },
+    "success": false
+  }
+}

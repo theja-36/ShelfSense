@@ -2,7 +2,7 @@
  * Mock CJ API 2.0 for local development and tests. NOT a real service: no real credentials are ever needed.
  * Behaviour is chosen by a marker inside the (fake) API key, e.g.  CJUser7@api@mockinvalid-abc123  :
  *   (default)       valid key; the same key gets the same token within a day (as CJ documents)
- *   mockinvalid     code 1600001            mocksuspended   code 1600014
+ *   mockinvalid     code 1600005            mocksuspended   code 1600014
  *   mockiplimit     "one ip limit 3 users, Your Ip is 203.0.113.7" (note: echoes an IP, like the real thing)
  *   mockratelimit   code 1600200 twice, then OK      mock429   HTTP 429 + pointsInfo twice, then OK
  *   mock503         HTTP 503 always          mockflaky  HTTP 503 twice, then OK
@@ -181,10 +181,10 @@ export async function startMockCj(port = 0): Promise<MockCj> {
     if (path.endsWith("/authentication/getAccessToken")) {
       const key = String(body.apiKey ?? "");
       const m = /^([A-Za-z0-9_-]+)@api@(.+)$/.exec(key);
-      if (!m) return fail(res, 1600001, "API key is invalid");
+      if (!m) return fail(res, 1600005, "APIkey is wrong, please check and try again");
       const user = m[1] as string; const marker = m[2] as string;
       byUser[user] = (byUser[user] ?? 0) + 1;
-      if (marker.includes("mockinvalid")) return fail(res, 1600001, "API key is invalid");
+      if (marker.includes("mockinvalid")) return fail(res, 1600005, "APIkey is wrong, please check and try again");
       if (marker.includes("mocksuspended")) return fail(res, 1600014, "API has been disabled");
       if (marker.includes("mockiplimit")) return fail(res, 1600100, "one ip limit 3 users, Your Ip is 203.0.113.7");
       if (marker.includes("mockipauth2") && nth("ipa:" + key) <= 2) return fail(res, 1600100, "one ip limit 3 users, Your Ip is 203.0.113.7");

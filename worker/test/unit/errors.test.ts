@@ -6,6 +6,11 @@ describe("CJ error table", () => {
   it.each([
     [{ httpStatus: 200, code: 1600001 }, "invalid_credentials"],
     [{ httpStatus: 200, code: "1600003" }, "refresh_invalid"],
+    [{ httpStatus: 200, code: 1600004 }, "invalid_credentials"],
+    [{ httpStatus: 200, code: 1600005 }, "invalid_credentials"],
+    [{ httpStatus: 200, code: 1600006 }, "invalid_credentials"],
+    [{ httpStatus: 200, code: 1600008 }, "invalid_credentials"],
+    [{ httpStatus: 200, code: 1601000 }, "invalid_credentials"],
     [{ httpStatus: 200, code: 1600014 }, "suspended"],
     [{ httpStatus: 200, code: 1600200 }, "rate_limit"],
     [{ httpStatus: 200, code: 1600201 }, "quota"],

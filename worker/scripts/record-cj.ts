@@ -44,6 +44,7 @@ async function main(): Promise<void> {
   const outDir = fileURLToPath(new URL(`../../cj-recordings/${stamp}/`, import.meta.url));
   const result = await recordCj({ apiKey, baseUrl, outDir, say: (l) => console.log(l) });
   console.log(`\n${result.ok ? "Done." : "Stopped early; what was learned is still saved."} Points accounted for: ${result.pointsPlanned}.`);
+  if (result.stopped) console.log(result.stopped);
   console.log(`Saved in: ${outDir}\nOpen report.md there first.`);
   if (!result.ok) process.exitCode = 1;
 }

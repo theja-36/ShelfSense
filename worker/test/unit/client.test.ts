@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CjClient } from "../../src/cj/client.js";
 import { CjError } from "../../src/cj/errors.js";
@@ -57,6 +58,10 @@ describe("CjClient failure mapping", () => {
     expect(e).toBeInstanceOf(CjError); expect((e as CjError).action).toBe(action); extra?.(e as CjError);
   };
   it("1600001 -> invalid_credentials", () => expectAction(() => json({ code: 1600001, result: false, message: "bad" }), "invalid_credentials", (e) => expect(e.code).toBe("1600001")));
+  it("CJ's recorded answer to a wrong key -> invalid_credentials", () => {
+    const recorded = JSON.parse(readFileSync(new URL("../fixtures/cj/sign-in-wrong-key.json", import.meta.url), "utf8")) as { httpStatus: number; body: unknown };
+    return expectAction(() => json(recorded.body, recorded.httpStatus), "invalid_credentials", (e) => { expect(e.code).toBe("1600005"); expect(e.info.points?.total).toBe(50000); });
+  });
   it("1600014 -> suspended", () => expectAction(() => json({ code: 1600014, result: false, message: "disabled" }), "suspended"));
   it("1600200 -> rate_limit", () => expectAction(() => json({ code: 1600200, result: false }), "rate_limit"));
   it("HTTP 429 -> quota, carrying pointsInfo and Retry-After", () => expectAction(() => json({ code: 1600201, result: false, pointsInfo: { usedToday: 50000, remaining: 0, total: 50000 } }, 429, { "retry-after": "42" }), "quota", (e) => { expect(e.info.points?.remaining).toBe(0); expect(e.info.retryAfterSec).toBe(42); }));

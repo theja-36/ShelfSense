@@ -64,6 +64,8 @@ describe("against the mock CJ", () => {
     expect(r.pointsPlanned).toBe(0);
     expect(mock.stats().calls).toHaveLength(1);
     expect(r.report).toContain('engine treats it as "invalid_credentials"');
+    expect(r.stopped).toContain("wrong or not authorized");
+    expect(r.stopped).toContain("(CJ code 1600005)");
     expect(await allText()).not.toContain("CANARYKEY");
   });
 

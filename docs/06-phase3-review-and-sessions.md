@@ -616,6 +616,12 @@ To check, from CJ's current documentation (not yet confirmed with an account):
 4. `product/query` documents `productImageSet` and `createrTime`; variant stock appears in the example but not in the field table.
 5. Access tokens are documented as lasting 180 days.
 
+**First real run (2026-11-27): stopped at sign-in.** CJ rejected the key with code 1600005 ("APIkey is wrong"), HTTP 200, `success: false`, `pointsInfo` at the top level. 0 points used. Nothing else is checked yet.
+- Bug found and fixed: the engine did not know 1600005 and would have retried a wrong key as an unknown error instead of telling the user. 1600004, 1600005, 1600006, 1600008 and 1601000 (CJ's documented key and account failures) now mean "invalid credentials". Only 1600005 has been seen for real. The mock now answers a wrong key with it, and the recorded answer is a test fixture (`worker/test/fixtures/cj/`).
+- The script now says why it stopped.
+- After the fix: engine unit 269 and integration 92, type check, build. Database and web tests not rerun (no change there).
+- Noticed, not changed: the engine treats 1604000 as "points used up"; CJ's list says it means the money balance is too low (an order error, which the engine's calls should not meet).
+
 Left out of the recording: webhooks and subscriptions (setting them could overwrite another tool's alert settings; S9c).
 
 Verification (2026-11-27, local only): engine unit 263 (10 new), type check, build; deliberate-break checks 12/12 plus the final "delete everything" check; the hidden prompt driven in a real terminal against the mock. Database, web and integration tests were not rerun: no engine, web or database code changed. One of about 35 unit-test runs had a single failure on a heavily loaded machine; the test was not identified and 31 later runs passed.

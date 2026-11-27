@@ -19,6 +19,11 @@ export type CjAction =
 const BY_CODE: Record<string, CjAction> = {
   "1600001": "invalid_credentials",
   "1600003": "refresh_invalid",
+  "1600004": "invalid_credentials",   // "check your email and API key are correct, or your API store is authorized"
+  "1600005": "invalid_credentials",   // what CJ really answered to a wrong key (test/fixtures/cj/sign-in-wrong-key.json)
+  "1600006": "invalid_credentials",
+  "1600008": "invalid_credentials",
+  "1601000": "invalid_credentials",
   "1600014": "suspended",
   "1600200": "rate_limit",
   "1600201": "quota",

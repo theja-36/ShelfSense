@@ -55,7 +55,7 @@ describe("validate job against the mock CJ", () => {
     const r = rig(); r.db.secrets.api_key = keyFor("mockinvalid");
     const out = await r.validate(r.ctx());
     expect(out).toMatchObject({ kind: "fail", code: "invalid_credentials", retryable: false });
-    expect(fn(r.db, "setStatus")[0]!.args.slice(1, 3)).toEqual(["invalid_credentials", "1600001"]);
+    expect(fn(r.db, "setStatus")[0]!.args.slice(1, 3)).toEqual(["invalid_credentials", "1600005"]);
     expect(fn(r.db, "markActive").length).toBe(0);
   });
   it("1600014 -> suspended with instructions, terminal", async () => {

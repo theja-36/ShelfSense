@@ -9,7 +9,7 @@
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CjClient } from "../src/cj/client.js";
-import { CjError } from "../src/cj/errors.js";
+import { CjError, SAFE_MESSAGE, type CjAction } from "../src/cj/errors.js";
 import { EnvelopeSchema, LIST_V2_POINTS, PRODUCT_QUERY_POINTS, ShapeError, extractPoints, mapListV2, mapProductDetail, type ListQuery } from "../src/cj/schemas.js";
 import { CjLimiter, systemClock, type Clock } from "../src/limits/rate-limiter.js";
 import type { Log } from "../src/log.js";
@@ -175,10 +175,24 @@ export interface RecordOptions {
   fetch?: typeof fetch;
   clock?: Clock;
 }
-export interface RecordResult { ok: boolean; pointsPlanned: number; files: string[]; report: string }
+export interface RecordResult { ok: boolean; pointsPlanned: number; files: string[]; report: string; stopped?: string | undefined }
 
 interface Captured { status: number; text: string }
 interface Entry { name: string; asks: string; outcome: string; cost: number; charged?: number | undefined; lines: string[] }
+
+/** Why a run stopped, in words for the person running it. The engine's own messages talk about retrying, which this does not. */
+export function stopReason(error: unknown): string {
+  if (!(error instanceof CjError)) return "CJ's answer was not what the engine expects. The report shows it.";
+  const why: Partial<Record<CjAction, string>> = {
+    invalid_credentials: "CJ says this API key is wrong or not authorized. Copy it again from your CJ account, and check there that API access is switched on.",
+    suspended: SAFE_MESSAGE.suspended,
+    ip_limit: "CJ limits how many accounts can call from one network address. Try again in 24 hours.",
+    rate_limit: "CJ asked us to slow down. Wait a few minutes and run it again.",
+    quota: "Your CJ points are used up. Run it again later.",
+    transient: "CJ did not answer. Check your connection and run it again.",
+  };
+  return `${why[error.action] ?? "CJ gave an answer the engine does not expect. The report shows it."}${error.code ? ` (CJ code ${error.code})` : ""}`;
+}
 
 const silent = { debug() {}, info() {}, warn() {}, error() {}, trace() {}, fatal() {} } as unknown as Log;
 
@@ -255,7 +269,7 @@ export async function recordCj(o: RecordOptions): Promise<RecordResult> {
   let access: string | undefined;
   const auth = await step("01-sign-in", "POST /authentication/getAccessToken", 0, () => client.getAccessToken(CONN, o.apiKey));
   const token = auth?.value as Awaited<ReturnType<CjClient["getAccessToken"]>> | undefined;
-  if (!token) return finish(false);
+  if (!token) return finish(false, stopReason(auth?.error));
   access = token.accessToken;
   const days = (d: Date | undefined) => (d ? `${Math.round((d.getTime() - Date.now()) / 86_400_000)} days` : "not readable");
   const id = openIdForm(held[0]!.text);
@@ -279,7 +293,7 @@ export async function recordCj(o: RecordOptions): Promise<RecordResult> {
     const d = (j as { data?: unknown }).data;
     return [`data: ${Array.isArray(d) ? `list of ${d.length}; first entry keys: ${d[0] ? Object.keys(d[0] as object).join(", ") : "none"}` : typeof d}`];
   });
-  if (cats?.error) return finish(false);
+  if (cats?.error) return finish(false, stopReason(cats.error));
 
   // 4. searches
   const newest = await list("04-search-newest", { page: 1, pageSize: 20, orderBy: 3 });
@@ -303,7 +317,7 @@ export async function recordCj(o: RecordOptions): Promise<RecordResult> {
 
   return finish(true);
 
-  async function finish(ok: boolean): Promise<RecordResult> {
+  async function finish(ok: boolean, stopped?: string): Promise<RecordResult> {
     const secrets = secretStrings([...known]);
     let dropped = 0;
     let spent = 0;
@@ -339,7 +353,7 @@ export async function recordCj(o: RecordOptions): Promise<RecordResult> {
       await rm(o.outDir, { recursive: true, force: true });
       throw new Error(`A key, token or account id was about to be saved (${leaked.join(", ")}). Everything was deleted.`);
     }
-    return { ok, pointsPlanned: planned, files, report: safeReport };
+    return { ok, pointsPlanned: planned, files, report: safeReport, stopped };
   }
 }
 
