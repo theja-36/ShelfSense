@@ -177,11 +177,11 @@ select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), '   ', '
 select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), repeat('n', 61), '{}') $$, '22023', 'invalid name', 'at most 60 characters');
 select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'Lamps', '{}', 6::smallint) $$, '22023', null, 'only the offered schedules');
 select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'Lamps', '{"maxPages":9}') $$, '22023', null, 'search settings are validated');
-insert into ids select 's1', public.saved_search_create(pg_temp.id('w1'), E'  Lamps\t ', '{"keyWord":"lamp","orderBy":0,"maxPages":2,"junk":"x"}', 24::smallint);
+insert into ids select 's1', public.saved_search_create(pg_temp.id('w1'), E'  Lamps\t ', '{"keyWord":"lamp","orderBy":3,"maxPages":2,"junk":"x"}', 24::smallint);
 select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'LAMPS', '{}') $$, '23505', 'name_taken', 'names are unique, ignoring case');
 select pg_temp.as_admin();
 select is((pg_temp.s('s1')).name, 'Lamps', 'the name is tidied');
-select is((pg_temp.s('s1')).params, '{"keyWord":"lamp","orderBy":3,"maxPages":2,"pageSize":100}'::jsonb, 'newest first is forced and unknown keys dropped');
+select is((pg_temp.s('s1')).params, '{"keyWord":"lamp","orderBy":0,"maxPages":2,"pageSize":100}'::jsonb, 'CJ''s default order and unknown keys dropped');
 select is((pg_temp.s('s1')).next_run_at, now(), 'a new schedule is due at once');
 select is(pg_temp.events('saved_search_created'), 2, 'saving is recorded');
 select pg_temp.as(1);

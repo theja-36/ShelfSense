@@ -51,6 +51,13 @@ export function listingFor(p: CjProduct, settings: Settings, draft?: DraftConten
   return draft ? draftListing(factual, draft) : factual;
 }
 
+// A store reads a blank quantity as 0 (Shopify's help: "The default value is 0 if no value is entered"), so a product whose
+// stock is unknown goes in a file that has none of these columns at all.
+const INVENTORY_HEADERS = new Set(["Variant Inventory Tracker", "Variant Inventory Qty", "Variant Inventory Policy", "Variant Fulfillment Service"]);
+
+/** True when any variant that would be exported has no stock figure. Unknown is never written as a number. */
+export const stockUnknown = (p: CjProduct, settings: Settings) => p.variants.some((v) => v.stock === null && sellingPrice(v.cost, settings) !== null);
+
 /** Rows for one CJ product: its own price per variant, no "was" price, CJ's image links for the store to fetch. */
 function cjRows(p: CjProduct, settings: Settings, handles: Set<string>, draft?: DraftContent): unknown[][] {
   if (exportBlockers(p, settings).length) return [];
@@ -69,24 +76,31 @@ function cjRows(p: CjProduct, settings: Settings, handles: Set<string>, draft?: 
     return [
       handle, first ? copy.title : "", first ? mdToHtml(copy.description) : "", "", "", first ? p.subcategory : "", first ? copy.tags.join(", ") : "", first ? "FALSE" : "",
       x ? "Option" : "", x?.label ?? "", x?.v.sku ?? "", kg === null ? "" : Math.round(kg * 1000), x ? "shopify" : "",
-      // unknown stock imports as 0 so the store can never sell what nobody counted
-      x ? (x.v.stock ?? 0) : "", x ? "deny" : "", x ? "manual" : "",
+      x?.v.stock ?? "", x ? "deny" : "", x ? "manual" : "",
       x ? x.price!.toFixed(2) : "", "", x ? "TRUE" : "", x ? "TRUE" : "", img, img ? i + 1 : "", img ? copy.imageAlts[i] : "",
       first ? copy.metaTitle : "", first ? copy.metaDescription : "", first ? "draft" : "",
     ];
   });
 }
 
-export function shopifyCsv(
+/**
+ * Two files, because columns apply to a whole file: `withStock` states quantities, `withoutStock` (products with unknown
+ * stock) says nothing about inventory. Each is empty when no product belongs in it. All are drafts.
+ */
+export function shopifyFiles(
   items: ExportItem[],
   settings: Settings,
   peers: Product[],
-): string {
-  const rows: string[] = [SHOPIFY_HEADERS.join(",")];
-  const handles = new Set<string>();
+): { withStock: string; withoutStock: string } {
+  const rows: string[] = [];
+  const unknown: string[] = [];
+  const kept = SHOPIFY_HEADERS.map((h) => !INVENTORY_HEADERS.has(h));
+  const handles = new Set<string>(); // shared, so a product in one file never overwrites one in the other
   for (const { product: p, enrichment, draft } of items) {
     if (p.provenance === "cj-live") {
-      rows.push(...cjRows(p, settings, handles, draft).map((r) => r.map(esc).join(",")));
+      const own = cjRows(p, settings, handles, draft);
+      if (stockUnknown(p, settings)) unknown.push(...own.map((r) => r.filter((_, i) => kept[i]).map(esc).join(",")));
+      else rows.push(...own.map((r) => r.map(esc).join(",")));
       continue;
     }
     const e = enrichment ?? localEnrichment(p, settings, peers);
@@ -107,7 +121,8 @@ export function shopifyCsv(
       );
     });
   }
-  return rows.join("\n");
+  const file = (header: string[], body: string[]) => (body.length ? [header.join(","), ...body].join("\n") : "");
+  return { withStock: file(SHOPIFY_HEADERS, rows), withoutStock: file(SHOPIFY_HEADERS.filter((_, i) => kept[i]), unknown) };
 }
 
 export function downloadText(filename: string, text: string, mime = "text/plain") {

@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { CATALOG } from "../seed";
 import { DEFAULT_SETTINGS, evaluate, mergeSettings } from "../scoring";
 import { localEnrichment } from "../enrich";
-import { shopifyCsv } from "../export";
+import { shopifyFiles } from "../export";
 import { catalogToProduct, catalogToProducts, mapCategory } from "./map";
 import { cjLogistics, cjPricing, cjProfit, cjRules, evaluateCj, exportBlockers, sellingPrice } from "./evaluate";
 import { cjCopy, jsonLdSnippet, optionLabels } from "./copy";
@@ -155,7 +155,7 @@ test("supplier text cannot become markup", () => {
   const snippet = jsonLdSnippet(c.jsonLd);
   assert.equal(snippet.match(/<\/script>/g)?.length, 1);
   assert.doesNotMatch(snippet.slice(snippet.indexOf("\n"), snippet.lastIndexOf("\n")), /</);
-  const csv = shopifyCsv([{ product: evil }], settings(), []);
+  const csv = shopifyFiles([{ product: evil }], settings(), []).withStock;
   const body = parseCsv(csv)[1]["Body (HTML)"];
   assert.doesNotMatch(body, /<(img|script|b)\b/i); assert.match(body, /&lt;b&gt;Red/);
 });
@@ -178,29 +178,53 @@ function parseCsv(csv: string): Record<string, string>[] {
 }
 
 test("the store file has real figures per variant and no invented ones", () => {
-  const three = product({ image_urls: ["https://img.example/a.jpg", "https://img.example/b.jpg", "https://img.example/c.jpg"], variants: [variant(), variant({ vid: "V2", sku: "SKU-2", key: "White", price: 6, weightG: null, stock: { US: null } })] });
-  const [, a, b, c, ...rest] = parseCsv(shopifyCsv([{ product: three }], settings(), []));
+  const three = product({ image_urls: ["https://img.example/a.jpg", "https://img.example/b.jpg", "https://img.example/c.jpg"], variants: [variant(), variant({ vid: "V2", sku: "SKU-2", key: "White", price: 6, weightG: null, stock: { US: 0 } })] });
+  const files = shopifyFiles([{ product: three }], settings(), []);
+  assert.equal(files.withoutStock, "");
+  const [, a, b, c, ...rest] = parseCsv(files.withStock);
   assert.equal(rest.length, 0);
   assert.deepEqual([a["Variant SKU"], a["Variant Price"], a["Variant Grams"], a["Variant Inventory Qty"], a["Option1 Value"]], ["SKU-1", "21.00", "300", "112", "Black"]);
+  // a reported 0 is a real 0
   assert.deepEqual([b["Variant SKU"], b["Variant Price"], b["Variant Grams"], b["Variant Inventory Qty"], b["Variant Inventory Policy"]], ["SKU-2", "27.00", "320", "0", "deny"]);
   assert.deepEqual([c["Variant SKU"], c["Variant Price"], c["Title"], c["Image Src"], c["Image Position"]], ["", "", "", "https://img.example/c.jpg", "3"]);
   for (const r of [a, b, c]) assert.equal(r["Variant Compare At Price"], "");
   assert.equal(a.Status, "draft"); assert.equal(a.Published, "FALSE"); assert.equal(a.Vendor, "");
   assert.equal(c.Handle, a.Handle);
 });
-test("blocked products are not in the file", () => {
-  const header = shopifyCsv([], settings(), []);
-  assert.equal(shopifyCsv([{ product: product() }], DEFAULT_SETTINGS, []), header);
-  assert.equal(shopifyCsv([{ product: product({ availability: "offline" }) }], settings(), []), header);
-  assert.equal(shopifyCsv([{ product: product({ variants: [variant({ price: null })] }) }], settings(), []), header);
-  const mixed = parseCsv(shopifyCsv([{ product: product({ image_urls: ["https://img.example/a.jpg"], variants: [variant({ price: null, sku: "NOPRICE" }), variant({ vid: "V2", sku: "SKU-2" })] }) }], settings(), []));
-  assert.deepEqual(mixed.slice(1).map((r) => r["Variant SKU"]), ["SKU-2"]);
+test("unknown stock is never written: the product goes in a file with no inventory columns", () => {
+  const inventory = ["Variant Inventory Tracker", "Variant Inventory Qty", "Variant Inventory Policy", "Variant Fulfillment Service"];
+  const known = product({ cj_pid: "KNOWN-1" });
+  // nothing reported; one variant not reported; 0 in one country and no figure for another
+  for (const stock of [[{}, {}], [{ US: 5 }, { US: null }], [{ US: 5 }, { US: 0, CN: null }]]) {
+    const unsure = product({ cj_pid: "UNSURE-1", variants: stock.map((s, i) => variant({ vid: `V${i}`, sku: `ZZ-${i}`, stock: s })) });
+    const files = shopifyFiles([{ product: known }, { product: unsure }], settings(), []);
+    assert.doesNotMatch(files.withStock, /ZZ-\d/);
+    const rows = parseCsv(files.withoutStock);
+    assert.deepEqual(rows.slice(1).map((r) => r["Variant SKU"]).filter(Boolean), ["ZZ-0", "ZZ-1"]);
+    for (const column of inventory) assert.equal(column in rows[0]!, false, column);
+    assert.equal(rows[1]!.Status, "draft"); assert.equal(rows[1]!.Published, "FALSE");
+    assert.equal(rows[1]!["Variant Price"], "21.00");
+    // both files together never reuse a product address
+    assert.notEqual(rows[1]!.Handle, parseCsv(files.withStock)[1]!.Handle);
+  }
+});
+test("a variant that is not exported does not decide the file", () => {
+  const p = product({ variants: [variant({ price: null, sku: "NOPRICE", stock: {} }), variant({ vid: "V2", sku: "SKU-2" })] });
+  const files = shopifyFiles([{ product: p }], settings(), []);
+  assert.equal(files.withoutStock, "");
+  assert.deepEqual(parseCsv(files.withStock).slice(1).map((r) => r["Variant SKU"]).filter(Boolean), ["SKU-2"]);
+});
+test("blocked products are not in either file", () => {
+  const none = { withStock: "", withoutStock: "" };
+  assert.deepEqual(shopifyFiles([{ product: product() }], DEFAULT_SETTINGS, []), none);
+  assert.deepEqual(shopifyFiles([{ product: product({ availability: "offline" }) }], settings(), []), none);
+  assert.deepEqual(shopifyFiles([{ product: product({ variants: [variant({ price: null })] }) }], settings(), []), none);
 });
 test("formulas are neutralised, and names never collide", () => {
   const f = product({ title: "=HYPERLINK(\"http://x\")" });
-  assert.equal(parseCsv(shopifyCsv([{ product: f }], settings(), []))[1].Title, "'=HYPERLINK(\"http://x\")");
+  assert.equal(parseCsv(shopifyFiles([{ product: f }], settings(), []).withStock)[1].Title, "'=HYPERLINK(\"http://x\")");
   assert.deepEqual(optionLabels(product({ variants: [variant(), variant({ vid: "V2" }), variant({ vid: "V3", key: "black" })] })), ["Black", "Black (2)", "black (3)"]);
-  const handles = parseCsv(shopifyCsv([{ product: product({ cj_pid: "AAAA-0123456789" }) }, { product: product({ cj_pid: "BBBB-0123456789" }) }], settings(), [])).slice(1).filter((r) => r.Title).map((r) => r.Handle);
+  const handles = parseCsv(shopifyFiles([{ product: product({ cj_pid: "AAAA-0123456789" }) }, { product: product({ cj_pid: "BBBB-0123456789" }) }], settings(), []).withStock).slice(1).filter((r) => r.Title).map((r) => r.Handle);
   assert.equal(new Set(handles).size, 2, handles.join());
 });
 
@@ -210,5 +234,5 @@ test("demo scores, copy and store file are exactly what they were before S5c", (
   const h = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
   assert.equal(h(CATALOG.map((p) => evaluate(p, DEFAULT_SETTINGS))), "b803edba87a954d95957bb6715b5ea777f5edf95d79b1956d58248478d114d0f");
   assert.equal(h(CATALOG.map((p) => ({ ...localEnrichment(p, DEFAULT_SETTINGS, CATALOG), generatedAt: "" }))), "285011e49591da309f0e2dd31c24db2b6edd1a3a1b642eb8750f02797be99b4e");
-  assert.equal(h(shopifyCsv(CATALOG.map((p) => ({ product: p })), DEFAULT_SETTINGS, CATALOG)), "ee598ee954d8c334cdacd1769449d7342789fbd283eecd40f581d764c0b6e8ce");
+  assert.equal(h(shopifyFiles(CATALOG.map((p) => ({ product: p })), DEFAULT_SETTINGS, CATALOG).withStock), "ee598ee954d8c334cdacd1769449d7342789fbd283eecd40f581d764c0b6e8ce");
 });

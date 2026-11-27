@@ -68,8 +68,8 @@ export function SavedSearchRow({ search: s, canManage, runBlocked }: { search: S
         <p className="text-xs text-muted-foreground">
           Last run {s.last.when}: {s.last.label.toLowerCase()}.{" "}
           {s.last.added > 0
-            ? <Link href={`/app/catalog?run=${s.last.jobId}`} className="font-medium text-primary hover:underline">{s.last.added.toLocaleString("en-US")} new {s.last.added === 1 ? "product" : "products"}</Link>
-            : s.last.finished ? "No new products." : null}
+            ? <Link href={`/app/catalog?run=${s.last.jobId}`} className="font-medium text-primary hover:underline">{s.last.added.toLocaleString("en-US")} {s.last.added === 1 ? "product" : "products"} new to your catalog</Link>
+            : s.last.finished ? "Nothing new to your catalog." : null}
         </p>
       )}
     </li>

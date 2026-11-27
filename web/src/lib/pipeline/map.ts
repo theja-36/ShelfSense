@@ -12,6 +12,8 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
 /** zero is not a believable price, weight or size: treat it as not given */
 const positive = (v: unknown): number | null => { const n = num(v); return n !== null && n > 0 ? n : null; };
 const sum = (xs: (number | null)[]): number | null => { const k = xs.filter((x): x is number => x !== null); return k.length ? k.reduce((a, b) => a + b, 0) : null; };
+/** A total of 0 is only a total when every part reported: otherwise "0 in stock" could hide an unreported part. */
+const stockTotal = (xs: (number | null)[]): number | null => { const n = sum(xs); return n === 0 && xs.includes(null) ? null : n; };
 const PID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export const productIdFor = (pid: string) => `cj-${pid}`;
@@ -47,7 +49,7 @@ function variantFrom(v: unknown): (CjVariant & { stockByCountry: Record<string, 
     sku: str(v.sku) || vid,
     label: str(v.key) || str(v.sku) || vid,
     cost: positive(v.price),
-    stock: sum(Object.values(stockByCountry)),
+    stock: stockTotal(Object.values(stockByCountry)),
     weightKg: g === null ? null : g / 1000,
     stockByCountry,
     dims: l && w && h ? [l / 10, w / 10, h / 10] : null,
@@ -61,11 +63,9 @@ export function catalogToProduct(row: unknown): CjProduct | null {
   if (!PID.test(pid) || !title) return null;
   const variants = (Array.isArray(row.variants) ? row.variants : []).map(variantFrom).filter((v) => v !== null);
   const stockByCountry: Record<string, number | null> = {};
-  for (const v of variants) for (const [cc, n] of Object.entries(v.stockByCountry)) stockByCountry[cc] = sum([stockByCountry[cc] ?? null, n]);
+  for (const cc of new Set(variants.flatMap((v) => Object.keys(v.stockByCountry)))) stockByCountry[cc] = stockTotal(variants.filter((v) => cc in v.stockByCountry).map((v) => v.stockByCountry[cc]));
   const costs = variants.map((v) => v.cost).filter((c): c is number => c !== null);
-  // A total is only a total when every variant reported: otherwise "0 in stock" could hide an unreported variant.
-  const known = sum(variants.map((v) => v.stock));
-  const inventory = known === 0 && variants.some((v) => v.stock === null) ? null : known;
+  const inventory = stockTotal(variants.map((v) => v.stock));
   const categoryPath = str(row.category_path);
   const productG = positive(row.weight_g);
   const variantKg = variants.map((v) => v.weightKg).filter((w): w is number => w !== null);

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { LimitInput, askBlocker, countedMicro, dollars, draftListing, exportableDraft, parseDrafts, parseUsage, requestText, spendLevel, type AiUsage, type DraftContent } from "./copy";
 import type { CjCopy } from "../pipeline/copy";
 import { friendlyRpcError } from "../integrations/lifecycle";
-import { shopifyCsv } from "../export";
+import { shopifyFiles } from "../export";
 import { catalogToProduct } from "../pipeline/map";
 import { DEFAULT_SETTINGS, mergeSettings } from "../scoring";
 
@@ -111,8 +111,8 @@ test("the Shopify file uses an approved draft and the factual copy otherwise", (
     variants: [{ vid: "V1", sku: "SKU-1", key: "Black", price: 4, weightG: 300, stock: { US: 12 } }],
   })!;
   const settings = mergeSettings({ cj: { ...DEFAULT_SETTINGS.cj, shippingCost: 3 } });
-  const factual = shopifyCsv([{ product }], settings, []);
-  const drafted = shopifyCsv([{ product, draft: { ...content, title: "=CMD() Tidy Organiser", paragraphs: ["Written by Claude."] } }], settings, []);
+  const factual = shopifyFiles([{ product }], settings, []).withStock;
+  const drafted = shopifyFiles([{ product, draft: { ...content, title: "=CMD() Tidy Organiser", paragraphs: ["Written by Claude."] } }], settings, []).withStock;
   assert.doesNotMatch(factual, /Written by Claude/);
   assert.match(drafted, /<p>Written by Claude\.<\/p>/);
   assert.match(drafted, /,'=CMD\(\) Tidy Organiser,/);

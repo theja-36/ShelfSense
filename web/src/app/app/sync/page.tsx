@@ -178,6 +178,7 @@ export default async function SyncPage({ searchParams }: { searchParams: Promise
                 <h2 id="saved-h" className="text-base font-semibold">Saved searches</h2>
                 <p className="tabular text-xs text-muted-foreground">{views.length} of {MAX_SAVED}</p>
               </div>
+              <p className="border-b px-5 py-2 text-xs text-muted-foreground">Each run reads CJ catalog results. CJ gives no reliable listing order, so running a search again may not find newly listed products.</p>
               {searchWaiting && <p role="status" className="mx-5 mt-3 rounded-xl border bg-muted/30 p-3 text-xs text-[var(--score-mid)]">{searchWaiting}</p>}
               {views.length === 0 ? <p className="p-5 text-sm text-muted-foreground">Nothing saved yet. Fill in a search above and save it to run it again, by hand or on a schedule.</p> : (
                 <ul className="divide-y">
@@ -223,7 +224,7 @@ export default async function SyncPage({ searchParams }: { searchParams: Promise
           </section>
 
           <section className="surface overflow-hidden" aria-labelledby="prev-h">
-            <h2 id="prev-h" className="border-b px-5 py-3 text-base font-semibold">Latest products <span className="text-xs font-normal text-muted-foreground">(first 25)</span></h2>
+            <h2 id="prev-h" className="border-b px-5 py-3 text-base font-semibold">CJ catalog results <span className="text-xs font-normal text-muted-foreground">(first 25)</span></h2>
             {products.length === 0 ? <p className="p-5 text-sm text-muted-foreground">Nothing synced yet.</p> : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -284,7 +285,7 @@ function HistoryRow({ job, items, canRun, marked }: { job: JobRow; items: ItemRo
         <Chip tone={line.tone} label={line.label} />
         <span className="text-sm font-medium">{nameOf(job)}</span>
         <span className="text-xs text-muted-foreground">{when(job.created_at)}</span>
-        <span className="tabular ml-auto text-xs text-muted-foreground">{job.points_used} points · {added} {kind === "hydrate" ? "loaded" : "new"}</span>
+        <span className="tabular ml-auto text-xs text-muted-foreground">{job.points_used} points · {added} {kind === "hydrate" ? "loaded" : "new to your catalog"}</span>
       </div>
       <p className="text-xs text-muted-foreground">{line.detail}</p>
       {bad.length > 0 && (

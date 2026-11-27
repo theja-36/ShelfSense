@@ -96,7 +96,7 @@ export function RunForm({ connectionId, disabledReason, save }: {
           <p id="save-cost" className="text-xs text-muted-foreground">
             {full ? `You have ${MAX_SAVED} saved searches, the most you can keep. Delete one to save another.`
               : every === "off" ? "Saving uses no points."
-              : <>About <span className="tabular font-medium text-foreground">{searchPointsPerDay(pages, Number(every)).toLocaleString("en-US")}</span> CJ points a day ({POINTS_PER_PAGE} per page, per run). Scheduled runs list the newest products first; the first one starts right away.</>}
+              : <>About <span className="tabular font-medium text-foreground">{searchPointsPerDay(pages, Number(every)).toLocaleString("en-US")}</span> CJ points a day ({POINTS_PER_PAGE} per page, per run). The first scheduled run starts right away.</>}
           </p>
         </fieldset>
       )}
