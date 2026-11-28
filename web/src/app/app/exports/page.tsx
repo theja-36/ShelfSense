@@ -85,7 +85,7 @@ export default function ExportsPage() {
                 <Button className="w-full justify-start" disabled={!withStock} onClick={() => { downloadText("arcatic-shopify-products.csv", withStock, "text/csv"); toast.success("Shopify CSV downloaded"); }}><FileSpreadsheet /> Shopify products CSV</Button>
                 {unknownStock.size > 0 && (
                   <div className="space-y-2 rounded-lg border p-3">
-                    <p className="text-xs leading-relaxed text-muted-foreground">{unknownStock.size} {unknownStock.size === 1 ? "product has" : "products have"} unknown stock. Their file has no stock columns, so your store will not track their stock.</p>
+                    <p className="text-xs leading-relaxed text-muted-foreground">{unknownStock.size} {unknownStock.size === 1 ? "product has" : "products have"} unknown stock. Their file has no stock columns, so no stock figure is sent to your store. Check each product&apos;s stock and tracking there before publishing.</p>
                     <label className="flex items-start gap-2 text-xs">
                       <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={stockConfirmed} onChange={(e) => setConfirmed(e.target.checked ? unknownKey : "")} />
                       I will check and set stock in my store before publishing these.
