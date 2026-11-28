@@ -28,7 +28,7 @@ else PW=""; fi
 docker exec -i "$DB" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q <<SQL
 do \$\$ begin
   if not exists (select 1 from pg_roles where rolname = '${ROLE}') then
-    create role ${ROLE} login password '${PW}' in role cj_worker;
+    create role ${ROLE} login password '${PW}' in role sync_worker;
   else
     alter role ${ROLE} login password '${PW}';
   end if;

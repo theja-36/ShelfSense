@@ -27,7 +27,7 @@ test("alert states offer only actions that make sense", () => {
 });
 
 test("failure text never repeats the code or stored message", () => {
-  for (const code of ["webhook_url_missing", "cj_rejected_webhook", "budget_exceeded", "something_new", "<script>", null]) {
+  for (const code of ["webhook_url_missing", "supplier_rejected_webhook", "budget_exceeded", "something_new", "<script>", null]) {
     const t = alertsFailureText(code);
     assert.ok(t.length > 10);
     if (code) assert.ok(!t.includes(code));
@@ -38,10 +38,10 @@ test("failure text never repeats the code or stored message", () => {
 
 test("waiting updates: says why and until when, only while the wait lasts, from fixed words", () => {
   const now = Date.parse("2026-11-27T10:00:00Z");
-  assert.equal(waitingText("cj_unavailable", "2026-11-27T10:30:00Z", now), "Automatic updates are waiting because CJ couldn’t be reached. They stay on and try again after 10:30 UTC.");
+  assert.equal(waitingText("supplier_unavailable", "2026-11-27T10:30:00Z", now), "Automatic updates are waiting because CJ couldn’t be reached. They stay on and try again after 10:30 UTC.");
   assert.match(waitingText("ip_limit", "2026-11-28T01:00:00Z", now)!, /server address.*after 28 Nov, 01:00 UTC/);
   assert.match(waitingText("<script>", "2026-11-27T10:30:00Z", now)!, /because CJ had a problem/);
-  assert.equal(waitingText("cj_unavailable", "2026-11-27T10:00:00Z", now), null);
-  assert.equal(waitingText("cj_unavailable", null, now), null);
-  assert.equal(waitingText("cj_unavailable", "nonsense", now), null);
+  assert.equal(waitingText("supplier_unavailable", "2026-11-27T10:00:00Z", now), null);
+  assert.equal(waitingText("supplier_unavailable", null, now), null);
+  assert.equal(waitingText("supplier_unavailable", "nonsense", now), null);
 });

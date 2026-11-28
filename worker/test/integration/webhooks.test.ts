@@ -42,10 +42,10 @@ beforeAll(async () => {
 afterAll(async () => { await runner?.stop(); await mock?.close(); receiver?.close(); await cleanup(); await admin.end({ timeout: 5 }); });
 
 const pid = (n: number) => "MOCK-" + String(n).padStart(4, "0");
-const trackAs = (c: Conn, pids: string[], on = true) => callAs(c.userId, "catalog_track_set", [c.workspaceId, "{" + pids.join(",") + "}", on], ["uuid", "text::text[]", "boolean"]);
+const trackAs = (c: Conn, pids: string[], on = true) => callAs(c.userId, "catalog_track_set", [c.workspaceId, "cj", "{" + pids.join(",") + "}", on], ["uuid", "text", "text::text[]", "boolean"]);
 const alertsAs = (c: Conn, on: boolean) => callAs(c.userId, "connection_set_webhooks", [c.connectionId, on], ["uuid", "boolean"]);
 const scheduleAs = (c: Conn, hours: number | null) => callAs(c.userId, "connection_set_refresh", [c.connectionId, hours], ["uuid", "smallint"]);
-const trackedOf = (ws: string) => admin<{ cj_pid: string; active: boolean; subscribed: boolean }[]>`select cj_pid, active, subscribed from public.catalog_tracked where workspace_id = ${ws} order by cj_pid`;
+const trackedOf = (ws: string) => admin<{ supplier_product_id: string; active: boolean; subscribed: boolean }[]>`select supplier_product_id, active, subscribed from public.catalog_tracked where workspace_id = ${ws} order by supplier_product_id`;
 const jobsOf = (connectionId: string, kind: string) => admin<Record<string, unknown>[]>`select * from public.sync_jobs where connection_id = ${connectionId} and kind = ${kind} order by created_at`;
 const inboxOf = (connectionId: string) => admin<{ status: string; body: string | null }[]>`select status, body from public.webhook_inbox where connection_id = ${connectionId} order by id`;
 const stateIs = (c: Conn, state: string) => waitFor(`alerts ${state}`, async () => (await connOf(c.connectionId))!.webhook_state === state);
@@ -130,7 +130,7 @@ describe("CJ change alerts (real Postgres, real worker role, mock CJ)", () => {
     expect(a.subscribed).toEqual([]);
     expect(a.sets.at(-1)!.product).toEqual({ type: "CANCEL", callbackUrls: [url] });
     expect(a.callback).toBeNull();
-    expect(await trackedOf(c.workspaceId)).toEqual([{ cj_pid: pid(2), active: true, subscribed: false }]);     // still tracked
+    expect(await trackedOf(c.workspaceId)).toEqual([{ supplier_product_id: pid(2), active: true, subscribed: false }]);     // still tracked
     await fetch(url, { method: "POST", headers: { sign: "A".repeat(43) + "=" }, body: '{"type":"PRODUCT","params":{"pid":"MOCK-0002"}}' });
     expect(await inboxOf(c.connectionId)).toEqual([]);
   });
@@ -169,7 +169,7 @@ describe("CJ change alerts (real Postgres, real worker role, mock CJ)", () => {
     await alertsAs(c, true);
     await stateIs(c, "off");
     const [job] = await jobsOf(c.connectionId, "webhook_sync");
-    expect(job).toMatchObject({ status: "failed", error_code: "cj_rejected_webhook" });
+    expect(job).toMatchObject({ status: "failed", error_code: "supplier_rejected_webhook" });
     expect((await connOf(c.connectionId))!.status).toBe("active");
   });
 

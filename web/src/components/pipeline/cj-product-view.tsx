@@ -67,8 +67,8 @@ export function CjProductView({ row }: { row: CjRow }) {
         <div className="min-w-0 flex-1">
           <div className="mb-1.5 flex flex-wrap items-center gap-2"><StageBadge stage={ev.stage} /><CjBadge /><span className="break-all text-xs text-muted-foreground">{p.category}{p.subcategory && ` · ${p.subcategory}`}{p.sku && ` · ${p.sku}`}</span></div>
           <h1 className="break-words font-display text-3xl leading-tight">{p.title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">CJ price {priceRange} · stock in {shipsFrom(p)} · CJ delivery cycle {deliveryText(p)}{p.supplier && ` · ${p.supplier}`}</p>
-          <p className="mt-1 text-xs text-muted-foreground">From your CJ catalog, details loaded {Number.isNaN(loaded.getTime()) ? "at an unknown time" : loaded.toLocaleString()} · <Link href={`/app/catalog/${encodeURIComponent(p.pid)}`} className="text-primary underline">Reload or remove in Catalog</Link></p>
+          <p className="mt-1 text-sm text-muted-foreground">CJ price {priceRange} · {shipsFrom(p) === "unknown" ? "stock location unknown" : `stock in ${shipsFrom(p)}`} · CJ delivery cycle {deliveryText(p)}{p.supplier && ` · ${p.supplier}`}</p>
+          <p className="mt-1 text-xs text-muted-foreground">From your CJ catalog, details loaded {Number.isNaN(loaded.getTime()) ? "at an unknown time" : loaded.toLocaleString()} · <Link href={`/app/catalog/${encodeURIComponent(p.id)}`} className="text-primary underline">Reload or remove in Catalog</Link></p>
         </div>
         <div className="flex items-center gap-4">
           <div className="text-center"><ScoreRing score={null} size={84} stroke={7} label="Overall score" /><p className="mt-1 text-[11px] text-muted-foreground">Not scored</p></div>
@@ -184,7 +184,7 @@ export function CjProductView({ row }: { row: CjRow }) {
         </TabsContent>
 
         <TabsContent value="copy">
-          <ClaudeCopy pid={p.pid} />
+          <ClaudeCopy provider={p.provider} pid={p.pid} />
           <h2 className="mb-1 text-base font-semibold">Factual copy</h2>
           <p className="mb-4 text-sm text-muted-foreground">Used in exports unless you approve a Claude draft. Built from the name, options, weight and size only. It makes no claim about shipping, returns, safety or what is in the box: add those yourself once you have checked them.</p>
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">

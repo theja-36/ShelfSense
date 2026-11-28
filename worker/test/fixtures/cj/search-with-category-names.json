@@ -1,4 +1,5 @@
 {
+  "source": "recorded",
   "request": "GET /product/listV2 {\"page\":1,\"pageSize\":20,\"keyWord\":\"lamp\",\"countryCode\":\"US\",\"minPrice\":1,\"maxPrice\":20,\"orderBy\":3} + features=enable_category",
   "httpStatus": 200,
   "bytes": 7715,

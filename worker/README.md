@@ -1,9 +1,11 @@
-# Arcatic sync worker (Phase 3 / S2)
+# Arcatic sync worker
 
-Claims jobs from the Postgres queue (`public.sync_jobs`) and talks to CJ with each workspace's **own** credentials.
-S2 implements two job kinds, both free CJ calls: `validate` (prove a stored API key works, record account identity + points) and `token_refresh`.
+Claims jobs from the Postgres queue (`public.sync_jobs`) and talks to each workspace's supplier (and to Anthropic) with that workspace's **own** credentials.
 
-* The worker's database role (`cj_worker_<label>`) has **no table grants**; it can only call the SECURITY DEFINER functions from `web/supabase/migrations/20261119000003_p3c_queue.sql`.
+## Suppliers
+Jobs know only the contract in `src/suppliers/`. Everything about CJ is in `src/cj/`; the database names the supplier of each job (`_provider`) and the engine picks that adapter. CJ is the only supplier shipped. Tests also run a made-up one (`test/testco/`). To add one, see `docs/08-adding-a-supplier.md`; the data model and rollback are in `docs/09-data-model.md`.
+
+* The worker's database role (`cj_worker_<label>`, a member of `sync_worker`) has **no table grants**; it can only call SECURITY DEFINER functions from `web/supabase/migrations/`.
 * Secrets are read from / written to Supabase Vault only through those functions, are never logged (exact-value registry + pattern redaction on every log call), and never leave the process except to the company that issued them (CJ keys to CJ, Anthropic keys to Anthropic).
 * `CJ_BASE_URL` is pinned: unset = real CJ; only `localhost` is accepted, and only with `ALLOW_TEST_CJ_BASE_URL=1` (the mock).
 
@@ -76,6 +78,7 @@ npm run record-cj-more
 * Same hidden prompt and same removals; writes `cj-recordings/<time>-more/`.
 
 ## Tests
+Mock data is labelled recorded, documented or invented (`test/fixtures/README.md`).
 ```bash
 npm run typecheck && npm run test:unit        # no database needed
 npm run test:integration                      # needs local Supabase; spawns real worker processes and a mock CJ

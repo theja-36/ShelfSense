@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import type { CatalogRow, Points, ProductDetail } from "./cj/schemas.js";
+import type { CatalogRow, Points, ProductDetail } from "./suppliers/contract.js";
 
 export type JobKind = "validate" | "token_refresh" | "discovery" | "hydrate" | "refresh" | "webhook_refresh" | "webhook_sync" | "saved_search" | "ai_copy";
 export interface ClaimedJob { jobId: string; claimToken: string; connectionId: string; workspaceId: string; kind: JobKind; params: Record<string, unknown>; attempts: number; leaseUntil: Date }
@@ -12,7 +12,7 @@ export interface HydrateStart { connStatus: string; donePids: string[]; pointsUs
 export interface HydrateCommit { outcome: "hydrated" | "unchanged" | "missing"; variants: number; inventories: number; rejected: number; truncated: number }
 export type WebhookState = "off" | "pending" | "on" | "closed" | "disabling";
 export interface WebhookSyncState { connStatus: string; state: WebhookState; pathToken: string; toSubscribe: string[]; toUnsubscribe: string[] }
-export interface InboxMessage { id: string; connectionId: string; sign: string; body: string }
+export interface InboxMessage { id: string; connectionId: string; provider: string; sign: string; body: string }
 export type CopyBegin = { state: "go"; facts: unknown } | { state: "already_sent" | "gone" };
 export interface CopyResult { outcome: string; inputTokens: number; outputTokens: number; model: string; content: object | null; flags: object[] | null }
 export interface CommitResult { inserted: number; updated: number; unchanged: number; rejected: number }
@@ -37,7 +37,7 @@ export interface QueueDb {
   reap(): Promise<number>;
   expireStale(): Promise<number>;
   enqueueDueRefreshes(): Promise<number>;
-  /** Connections left waiting for CJ with nothing queued get a fresh validation (S7a). */
+  /** Connections left waiting for their supplier with nothing queued get a fresh validation (S7a). */
   enqueueDueRecoveries(): Promise<number>;
   // state, fenced by the lease
   markActive(job: JobRef, accessExpiresAt?: Date, refreshExpiresAt?: Date): Promise<void>;
@@ -232,7 +232,7 @@ export function createPgDb(databaseUrl: string): QueueDb {
     async webhookSyncDisabled(j) { await run(() => sql`select public.webhook_sync_disabled(${j.jobId}::uuid, ${j.claimToken}::uuid)`); },
     async inboxPending(limit) {
       const rows = await run(() => sql<Row[]>`select * from public.webhook_inbox_pending(${limit}::int)`);
-      return rows.map((r) => ({ id: String(r.inbox_id), connectionId: String(r.conn_id), sign: String(r.signature), body: String(r.raw_body ?? "") }));
+      return rows.map((r) => ({ id: String(r.inbox_id), connectionId: String(r.conn_id), provider: String(r.provider), sign: String(r.signature), body: String(r.raw_body ?? "") }));
     },
     async inboxResolve(id, ok, pids, vids) {
       const [r] = await run(() => sql<Row[]>`select public.webhook_inbox_resolve(${id}::bigint, ${ok}::boolean,

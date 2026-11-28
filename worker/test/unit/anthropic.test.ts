@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AnthropicGateway, AnthropicProblemError, classify } from "../../src/anthropic/client.js";
 import { validateByProvider } from "../../src/app.js";
+import type { SupplierAdapter } from "../../src/suppliers/contract.js";
+import { forSupplier, supplierSet } from "../../src/suppliers/set.js";
 import { ConfigError, loadConfig, REAL_ANTHROPIC_BASE_URL, resolveAnthropicBaseUrl } from "../../src/config.js";
 import { makeValidateAnthropic } from "../../src/jobs/validate-anthropic.js";
 import { clearRegisteredSecrets, redactText } from "../../src/redact.js";
@@ -139,10 +141,11 @@ describe("the validate job for an Anthropic connection", () => {
 describe("which check runs", () => {
   const seen: string[] = [];
   const h = (name: string): Handler => async () => { seen.push(name); return { kind: "complete" }; };
-  const handler = validateByProvider({ cj: h("cj"), anthropic: h("anthropic") });
+  const suppliers = supplierSet([{ key: "cj" } as SupplierAdapter]);
+  const handler = validateByProvider({ supplier: forSupplier(suppliers, (_supplier, ctx) => h("cj")(ctx)), anthropic: h("anthropic") });
   const ctx = (params: Record<string, unknown>) => ({ job: { ...JOB, params }, signal: new AbortController().signal, log: captureLogger().log });
   it("follows the provider the database names, and refuses one it does not know", async () => {
-    await handler(ctx({}));
+    await handler(ctx({ _provider: "cj" }));
     await handler(ctx({ _provider: "anthropic" }));
     expect(seen).toEqual(["cj", "anthropic"]);
     expect(await handler(ctx({ _provider: "openai" }))).toMatchObject({ kind: "fail", code: "unsupported_provider" });

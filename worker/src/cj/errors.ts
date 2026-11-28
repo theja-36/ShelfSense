@@ -2,20 +2,12 @@
  * Maps CJ failures to ONE action each. Codes come from CJ's documented list; anything unknown is retried a few
  * times and then surfaced as an error, never silently treated as success.
  */
-import type { Points } from "./schemas.js";
+import { SupplierError, type SupplierAction, type SupplierErrorInfo } from "../suppliers/errors.js";
 
-export type CjAction =
-  | "invalid_credentials" // the API key is wrong / revoked            -> stop, ask the user
-  | "refresh_invalid"     // refresh token rejected                    -> fall back to the API key
-  | "suspended"           // CJ disabled API access for the account    -> stop, tell the user how to fix
-  | "rate_limit"          // QPS exceeded                              -> wait, no attempt burned
-  | "quota"               // points exhausted (HTTP 429 / quota codes) -> wait, no attempt burned
-  | "ip_limit"            // too many CJ accounts from our IP          -> waiting_capacity
-  | "transient"           // 5xx / timeout / network                   -> backoff, attempt burned
-  | "not_found"
-  | "our_bug"             // 4xx we caused / unparsable response       -> stop, surface as error
-  | "unknown";            // unrecognised                              -> backoff, attempt burned
+export { defaultWaitSeconds } from "../suppliers/errors.js";
 
+/** CJ's failures are the contract's actions; the comments say what they mean at CJ. */
+export type CjAction = SupplierAction;
 const BY_CODE: Record<string, CjAction> = {
   "1600001": "invalid_credentials",
   "1600003": "refresh_invalid",
@@ -60,23 +52,9 @@ export const SAFE_MESSAGE: Record<CjAction, string> = {
   unknown: "CJ returned an unrecognised error. Retrying.",
 };
 
-export class CjError extends Error {
-  constructor(
-    readonly action: CjAction,
-    readonly info: { code?: string | undefined; httpStatus?: number | undefined; retryAfterSec?: number | undefined; points?: Points | undefined; detail?: string | undefined } = {},
-  ) {
-    super(SAFE_MESSAGE[action]);
+export class CjError extends SupplierError {
+  constructor(action: CjAction, info: SupplierErrorInfo = {}) {
+    super(action, SAFE_MESSAGE[action], info);
     this.name = "CjError";
-  }
-  get code(): string | undefined { return this.info.code; }
-}
-
-/** Default wait before retrying a deferrable failure (seconds). */
-export function defaultWaitSeconds(action: CjAction): number {
-  switch (action) {
-    case "rate_limit": return 5;
-    case "quota": return 90;       // points replenish per minute
-    case "ip_limit": return 600;
-    default: return 30;
   }
 }

@@ -45,8 +45,8 @@ select ok(has_function_privilege('authenticated', 'public.connection_create(uuid
 select ok(has_function_privilege('authenticated', 'public.connection_store_secret(uuid,text)', 'EXECUTE'), 'authenticated may call connection_store_secret (write-only)');
 select ok(not has_function_privilege('anon', 'public.connection_create(uuid,text,text,smallint)', 'EXECUTE')
           and not has_function_privilege('anon', 'public.connection_store_secret(uuid,text)', 'EXECUTE'), 'anon cannot create/store');
-select ok(has_function_privilege('cj_worker', 'public.connection_read_secret(uuid,text)', 'EXECUTE'), 'cj_worker group can execute connection_read_secret');
-select ok(not has_function_privilege('cj_worker', 'public.connection_create(uuid,text,text,smallint)', 'EXECUTE'), 'cj_worker cannot create connections');
+select ok(has_function_privilege('sync_worker', 'public.connection_read_secret(uuid,text)', 'EXECUTE'), 'sync_worker group can execute connection_read_secret');
+select ok(not has_function_privilege('sync_worker', 'public.connection_create(uuid,text,text,smallint)', 'EXECUTE'), 'sync_worker cannot create connections');
 
 -- audit_log: the forgeable insert policy is gone
 select is((select count(*)::int from pg_policies where schemaname='public' and tablename='audit_log' and cmd='INSERT'), 0, 'audit_log has no INSERT policy');

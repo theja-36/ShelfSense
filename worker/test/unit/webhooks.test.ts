@@ -4,13 +4,13 @@ import { CjClient } from "../../src/cj/client.js";
 import { TokenManager } from "../../src/cj/token-manager.js";
 import { ConfigError, resolveWebhookBaseUrl } from "../../src/config.js";
 import type { ClaimedJob } from "../../src/db.js";
-import { callbackUrl, makeWebhookSync } from "../../src/jobs/webhook-sync.js";
+import { makeWebhookSync } from "../../src/jobs/webhook-sync.js";
 import { CjLimiter } from "../../src/limits/rate-limiter.js";
 import type { Outcome } from "../../src/runner.js";
 import { processInbox } from "../../src/webhooks/inbox.js";
-import { parseMessage, verifySignature } from "../../src/webhooks/verify.js";
+import { parseMessage, verifySignature } from "../../src/cj/webhook.js";
 import { startMockCj, type MockCj } from "../mock-cj/server.js";
-import { FakeClock, FakeDb, JOB, captureLogger } from "./helpers.js";
+import { FakeClock, FakeDb, JOB, captureLogger, cjOnly } from "./helpers.js";
 
 // The example CJ publishes with its signing rules (developers.cjdropshipping.com, "webhook").
 const CJ_KEY = "123";
@@ -56,20 +56,26 @@ describe("parseMessage", () => {
 });
 
 describe("processInbox", () => {
-  const msg = (id: string, body: string, key = "open-CJUser9", connectionId = "c1") => ({ id, connectionId, sign: signWith(key, body), body });
+  it("rejects a message from a supplier it has no adapter for, even if it is signed the CJ way", async () => {
+    const db = new FakeDb(); db.secrets.webhook_key = "open-CJUser9";
+    const body = '{"type":"PRODUCT","params":{"pid":"P-1"}}';
+    db.inbox = [{ id: "1", connectionId: "c1", provider: "nobody", sign: signWith("open-CJUser9", body), body }];
+    expect(await processInbox(db, captureLogger().log, SUPPLIERS)).toEqual({ accepted: 0, rejected: 1, hinted: 0 });
+  });
+  const msg = (id: string, body: string, key = "open-CJUser9", connectionId = "c1", provider = "cj") => ({ id, connectionId, provider, sign: signWith(key, body), body });
   it("verifies, resolves every message, reads the key once per connection, and never logs a message or the key", async () => {
     const db = new FakeDb(); const lg = captureLogger();
     db.secrets.webhook_key = "open-CJUser9";
     const good = '{"type":"PRODUCT","params":{"pid":"P-1","productNameEn":"CANARY-PRODUCT-TEXT"}}';
     db.inbox = [msg("1", good), msg("2", good.replace("P-1", "P-2"), "forged-key"), msg("3", "not json")];
-    expect(await processInbox(db, lg.log)).toEqual({ accepted: 1, rejected: 2, hinted: 1 });
+    expect(await processInbox(db, lg.log, SUPPLIERS)).toEqual({ accepted: 1, rejected: 2, hinted: 1 });
     expect(db.of("inboxResolve").map((c) => [c.args[0], c.args[1], c.args[2]])).toEqual([["1", true, ["P-1"]], ["2", false, []], ["3", false, []]]);
     expect(db.of("readSecret")).toHaveLength(1);
     expect(lg.text()).not.toMatch(/CANARY-PRODUCT-TEXT|open-CJUser9/);
   });
   it("without a stored key everything is rejected", async () => {
     const db = new FakeDb(); db.inbox = [msg("1", '{"type":"PRODUCT","params":{"pid":"P"}}')];
-    expect(await processInbox(db, captureLogger().log)).toEqual({ accepted: 0, rejected: 1, hinted: 0 });
+    expect(await processInbox(db, captureLogger().log, SUPPLIERS)).toEqual({ accepted: 0, rejected: 1, hinted: 0 });
   });
   it("one connection that fails does not block the others", async () => {
     const db = new FakeDb(); db.secrets.webhook_key = "open-CJUser9";
@@ -77,7 +83,7 @@ describe("processInbox", () => {
     db.inbox = [msg("1", body, "open-CJUser9", "broken"), msg("2", body, "open-CJUser9", "fine")];
     const read = db.readSecret.bind(db);
     db.readSecret = async (c, k) => { if (c === "broken") throw new Error("not_assigned"); return read(c, k); };
-    expect(await processInbox(db, captureLogger().log)).toMatchObject({ accepted: 1 });
+    expect(await processInbox(db, captureLogger().log, SUPPLIERS)).toMatchObject({ accepted: 1 });
     expect(db.inbox.map((m) => m.id)).toEqual(["1"]);
   });
 });
@@ -100,13 +106,16 @@ beforeEach(() => mock.reset());
 
 const USER = "CJUser9";
 const BASE = "https://app.example.com";
+const callbackUrl = (base: string, connectionId: string, token: string) => `${base}/api/webhooks/cj/${connectionId}/${token}`;
+// verifying and reading an alert needs no client
+const SUPPLIERS = cjOnly({} as CjClient);
 function rig(over: { marker?: string; base?: string | null } = {}) {
   const db = new FakeDb(); const lg = captureLogger();
   db.secrets.api_key = `${USER}@api@${over.marker ?? "mockok"}abcdef0123456789`;
   const cj = new CjClient({ baseUrl: mock.url, limiter: new CjLimiter({ nodeRps: 100, authRps: 100, connRps: 100 }, new FakeClock()), timeoutMs: 1500, log: lg.log });
   const job: ClaimedJob = { ...JOB, kind: "webhook_sync" };
   const ac = new AbortController();
-  const run = (): Promise<Outcome> => makeWebhookSync({ db, cj, tokens: new TokenManager(cj), webhookBaseUrl: over.base === null ? undefined : (over.base ?? BASE) })({ job, signal: ac.signal, log: lg.log });
+  const run = (): Promise<Outcome> => makeWebhookSync({ db, suppliers: cjOnly(cj), webhookBaseUrl: over.base === null ? undefined : (over.base ?? BASE) })({ job, signal: ac.signal, log: lg.log });
   return { db, lg, job, run, url: callbackUrl(BASE, job.connectionId, db.wh.pathToken) };
 }
 const pids = (n: number, from = 1) => Array.from({ length: n }, (_, i) => `MOCK-${String(i + from).padStart(4, "0")}`);
@@ -190,13 +199,13 @@ describe("webhook_sync job against the mock CJ", () => {
   });
   it("a refused address is terminal and does not mark the connection as broken", async () => {
     const r = rig({ marker: "mockwebhookbad" });
-    expect(await r.run()).toMatchObject({ kind: "fail", code: "cj_rejected_webhook", retryable: false });
+    expect(await r.run()).toMatchObject({ kind: "fail", code: "supplier_rejected_webhook", retryable: false });
     expect(r.db.of("setStatus")).toHaveLength(0);
     expect(r.db.wh.state).toBe("pending");
   });
   it("CJ unavailable: normal retry", async () => {
     const r = rig({ marker: "mockwebhook503" });
-    expect(await r.run()).toMatchObject({ kind: "fail", code: "cj_unavailable", retryable: true });
+    expect(await r.run()).toMatchObject({ kind: "fail", code: "supplier_unavailable", retryable: true });
   });
   it("turned off meanwhile: nothing to do, nothing sent", async () => {
     const r = rig();

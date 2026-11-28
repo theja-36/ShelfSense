@@ -4,17 +4,21 @@ import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { StatusPoller } from "@/components/integrations/connection-actions";
 import { HydrateOneButton, PipelineToggle, SelectToggle, TrackToggle } from "@/components/catalog/catalog-controls";
-import { PidInput, gramsText, mmToCm, priceText, stockText } from "@/lib/catalog/catalog";
+import { gramsText, mmToCm, priceText, stockText } from "@/lib/catalog/catalog";
 import { createClient } from "@/lib/supabase/server";
+import { parseProductId, productIdFor, supplierByKey } from "@/lib/suppliers/registry";
 import { getSession } from "@/lib/workspace";
 
 export const metadata = { title: "Product" };
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "—");
 
 export default async function ProductPage({ params }: { params: Promise<{ pid: string }> }) {
+  // the address names the supplier and its product id: /app/catalog/<provider>-<id>
   const { pid: raw } = await params;
-  const pid = PidInput.safeParse(decodeURIComponent(raw));
-  if (!pid.success) notFound();
+  const parsed = parseProductId(decodeURIComponent(raw));
+  const supplier = parsed && supplierByKey(parsed.provider);
+  if (!parsed || !supplier) notFound();
+  const { provider, pid } = parsed;
   const session = await getSession();
   if (session.mode !== "cloud") {
     return (
@@ -28,22 +32,22 @@ export default async function ProductPage({ params }: { params: Promise<{ pid: s
   const ws = session.workspace.id;
   const canEdit = session.role !== "viewer";
   const [prod, conn, selected, running, trackedRow, pipelineRow] = await Promise.all([
-    supabase.from("catalog_products").select("cj_pid, title, category_path, sell_price_min, sell_price_max, currency, supplier_name, availability, sku, description_text, weight_g, package_weight_g, image_urls, hydrated_at, list_synced_at").eq("workspace_id", ws).eq("cj_pid", pid.data).maybeSingle(),
-    supabase.from("connections").select("id, status").eq("workspace_id", ws).eq("provider", "cj").neq("status", "disconnected").limit(1).maybeSingle(),
-    supabase.from("catalog_selections").select("cj_pid").eq("workspace_id", ws).eq("cj_pid", pid.data).maybeSingle(),
+    supabase.from("catalog_products").select("supplier_product_id, title, category_path, sell_price_min, sell_price_max, currency, supplier_name, availability, sku, description_text, weight_g, package_weight_g, image_urls, hydrated_at, list_synced_at").eq("workspace_id", ws).eq("provider", provider).eq("supplier_product_id", pid).maybeSingle(),
+    supabase.from("connections").select("id, status").eq("workspace_id", ws).eq("provider", provider).neq("status", "disconnected").limit(1).maybeSingle(),
+    supabase.from("catalog_selections").select("supplier_product_id").eq("workspace_id", ws).eq("provider", provider).eq("supplier_product_id", pid).maybeSingle(),
     supabase.from("sync_jobs").select("id").eq("workspace_id", ws).eq("kind", "hydrate").in("status", ["queued", "running"]).limit(1),
-    supabase.from("catalog_tracked").select("active").eq("workspace_id", ws).eq("cj_pid", pid.data).maybeSingle(),
-    supabase.from("pipeline_items").select("cj_pid").eq("workspace_id", ws).eq("cj_pid", pid.data).maybeSingle(),
+    supabase.from("catalog_tracked").select("active").eq("workspace_id", ws).eq("provider", provider).eq("supplier_product_id", pid).maybeSingle(),
+    supabase.from("pipeline_items").select("supplier_product_id").eq("workspace_id", ws).eq("provider", provider).eq("supplier_product_id", pid).maybeSingle(),
   ]);
   if (prod.error) {
     return <div role="alert" className="surface p-5 text-sm"><p className="font-medium text-[var(--score-low)]">We couldn’t load this product.</p><p className="mt-1 text-xs text-muted-foreground">Please refresh. If this keeps happening, contact support.</p></div>;
   }
   const p = prod.data;
   if (!p) notFound();
-  const variants = (await supabase.from("catalog_variants").select("cj_vid, sku, variant_key, sell_price, weight_g, length_mm, width_mm, height_mm").eq("workspace_id", ws).eq("cj_pid", p.cj_pid).order("cj_vid").limit(200)).data ?? [];
-  const inv = variants.length ? ((await supabase.from("catalog_inventory").select("cj_vid, country_code, total_inventory, cj_inventory, factory_inventory").eq("workspace_id", ws).in("cj_vid", variants.map((v) => v.cj_vid)).order("country_code").limit(2000)).data ?? []) : [];
+  const variants = (await supabase.from("catalog_variants").select("supplier_variant_id, sku, variant_key, sell_price, weight_g, length_mm, width_mm, height_mm").eq("workspace_id", ws).eq("provider", provider).eq("supplier_product_id", pid).order("supplier_variant_id").limit(200)).data ?? [];
+  const inv = variants.length ? ((await supabase.from("catalog_inventory").select("supplier_variant_id, country_code, total_inventory, supplier_inventory, factory_inventory").eq("workspace_id", ws).eq("provider", provider).in("supplier_variant_id", variants.map((v) => v.supplier_variant_id)).order("country_code").limit(2000)).data ?? []) : [];
   const stock = new Map<string, typeof inv>();
-  for (const r of inv) stock.set(r.cj_vid, [...(stock.get(r.cj_vid) ?? []), r]);
+  for (const r of inv) stock.set(r.supplier_variant_id, [...(stock.get(r.supplier_variant_id) ?? []), r]);
   const hydrating = (running.data ?? []).length > 0;
   const tracked = !!trackedRow.data?.active;
   const inPipeline = !!pipelineRow.data;
@@ -55,12 +59,12 @@ export default async function ProductPage({ params }: { params: Promise<{ pid: s
     <>
       <Link href="/app/catalog" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" /> Catalog</Link>
       <PageHeader eyebrow={p.supplier_name ?? "Catalog"} title={<span className="break-words">{p.title}</span>} description={p.category_path ?? undefined}
-        actions={canEdit ? <SelectToggle pid={p.cj_pid} selected={!!selected.data} title={p.title} /> : undefined} />
+        actions={canEdit ? <SelectToggle provider={provider} pid={pid} selected={!!selected.data} title={p.title} /> : undefined} />
       <StatusPoller active={hydrating} />
       <div className="grid max-w-5xl gap-6">
         <section className="surface grid gap-4 p-5 sm:grid-cols-4" aria-label="Summary">
           <Fact label="Price" value={priceText(p.sell_price_min, p.sell_price_max, p.currency)} />
-          <Fact label="CJ product id" value={p.cj_pid} />
+          <Fact label={`${supplier.name} product id`} value={pid} />
           <Fact label="Last synced" value={when(p.list_synced_at)} />
           <Fact label="Availability" value={p.availability === "unavailable" ? "No longer listed by CJ" : "Listed"} />
         </section>
@@ -69,16 +73,16 @@ export default async function ProductPage({ params }: { params: Promise<{ pid: s
           <section className="surface p-5" aria-label="Details from CJ">
             <h2 className="mb-1 text-base font-semibold">{p.hydrated_at ? "Details loaded" : "Details not loaded yet"}</h2>
             <p className="mb-3 text-xs text-muted-foreground">{p.hydrated_at ? `Last loaded ${when(p.hydrated_at)}.` : "Variants, stock by country, weight and description come from a separate CJ request."}</p>
-            {cj ? <HydrateOneButton connectionId={cj.id} pid={p.cj_pid} refresh={!!p.hydrated_at} disabledReason={blocked} /> : <p className="text-xs text-muted-foreground">{blocked}</p>}
+            {cj ? <HydrateOneButton connectionId={cj.id} provider={provider} pid={pid} refresh={!!p.hydrated_at} disabledReason={blocked} /> : <p className="text-xs text-muted-foreground">{blocked}</p>}
           </section>
         )}
 
         <section className="surface flex flex-wrap items-center justify-between gap-3 p-5" aria-label="Pipeline">
           <div className="min-w-0">
             <h2 className="mb-1 text-base font-semibold">{inPipeline ? "In the pipeline" : "Not in the pipeline"}</h2>
-            <p className="max-w-xl text-xs leading-relaxed text-muted-foreground">The pipeline checks and prices products using only what CJ sent and your own cost settings.{inPipeline && <> <Link href={`/app/products/cj-${p.cj_pid}`} className="font-medium text-primary hover:underline">Open it there</Link></>}</p>
+            <p className="max-w-xl text-xs leading-relaxed text-muted-foreground">The pipeline checks and prices products using only what CJ sent and your own cost settings.{inPipeline && <> <Link href={`/app/products/${productIdFor(provider, pid)}`} className="font-medium text-primary hover:underline">Open it there</Link></>}</p>
           </div>
-          {canEdit && <PipelineToggle pid={p.cj_pid} inPipeline={inPipeline} disabledReason={notReady} />}
+          {canEdit && <PipelineToggle provider={provider} pid={pid} inPipeline={inPipeline} disabledReason={notReady} />}
         </section>
 
         <section className="surface flex flex-wrap items-center justify-between gap-3 p-5" aria-label="Tracking">
@@ -86,7 +90,7 @@ export default async function ProductPage({ params }: { params: Promise<{ pid: s
             <h2 className="mb-1 text-base font-semibold">{tracked ? "Tracked" : "Not tracked"}</h2>
             <p className="max-w-xl text-xs leading-relaxed text-muted-foreground">Tracked products are the ones scheduled updates and CJ change alerts keep current, once an admin turns those on under <Link href="/app/sync" className="font-medium text-primary hover:underline">Sync</Link>.</p>
           </div>
-          {canEdit && <TrackToggle pid={p.cj_pid} tracked={tracked} />}
+          {canEdit && <TrackToggle provider={provider} pid={pid} tracked={tracked} />}
         </section>
 
         {p.hydrated_at ? (
@@ -114,16 +118,16 @@ export default async function ProductPage({ params }: { params: Promise<{ pid: s
                     </tr></thead>
                     <tbody className="divide-y">
                       {variants.map((v) => (
-                        <tr key={v.cj_vid} className="align-top">
-                          <td className="px-5 py-2">{v.variant_key ?? "—"}<div className="text-xs text-muted-foreground">{v.cj_vid}</div></td>
+                        <tr key={v.supplier_variant_id} className="align-top">
+                          <td className="px-5 py-2">{v.variant_key ?? "—"}<div className="text-xs text-muted-foreground">{v.supplier_variant_id}</div></td>
                           <td className="px-3 py-2 text-muted-foreground">{v.sku ?? "—"}</td>
                           <td className="tabular whitespace-nowrap px-3 py-2">{priceText(v.sell_price, v.sell_price, p.currency)}</td>
                           <td className="tabular whitespace-nowrap px-3 py-2 text-muted-foreground">{v.length_mm == null ? "—" : `${mmToCm(v.length_mm)} × ${mmToCm(v.width_mm)} × ${mmToCm(v.height_mm)}`}</td>
                           <td className="tabular whitespace-nowrap px-3 py-2 text-muted-foreground">{gramsText(v.weight_g)}</td>
                           <td className="px-5 py-2">
-                            {(stock.get(v.cj_vid) ?? []).length === 0 ? <span className="text-xs text-muted-foreground">No stock reported</span> : (
+                            {(stock.get(v.supplier_variant_id) ?? []).length === 0 ? <span className="text-xs text-muted-foreground">No stock reported</span> : (
                               <ul className="grid gap-0.5 text-xs">
-                                {(stock.get(v.cj_vid) ?? []).map((s) => <li key={s.country_code} className="tabular"><span className="font-medium">{s.country_code}</span> {stockText(s.total_inventory)} <span className="text-muted-foreground">({stockText(s.cj_inventory)} + {stockText(s.factory_inventory)})</span></li>)}
+                                {(stock.get(v.supplier_variant_id) ?? []).map((s) => <li key={s.country_code} className="tabular"><span className="font-medium">{s.country_code}</span> {stockText(s.total_inventory)} <span className="text-muted-foreground">({stockText(s.supplier_inventory)} + {stockText(s.factory_inventory)})</span></li>)}
                               </ul>
                             )}
                           </td>

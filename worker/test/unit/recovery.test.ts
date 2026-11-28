@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CjClient } from "../../src/cj/client.js";
 import { CjError } from "../../src/cj/errors.js";
 import type { TokenManager } from "../../src/cj/token-manager.js";
+import { cjSupplier } from "../../src/cj/adapter.js";
 import { ensureUsable } from "../../src/jobs/common.js";
 import { FakeDb, JOB } from "./helpers.js";
 
@@ -10,7 +11,7 @@ function setup(answers: (CjError | null)[] = [null]) {
   const db = new FakeDb(); const probes: string[] = []; const forced: boolean[] = [];
   const cj = { getCategory: async (_c: string, token: string) => { probes.push(token); const a = answers.shift() ?? null; if (a) throw a; return { points: { used: 0, remaining: 50000, total: 50000 } }; } } as unknown as CjClient;
   const tokens = { ensure: async (_c: string, _s: unknown, _sig: unknown, o: { force?: boolean } = {}) => { forced.push(!!o.force); return { accessToken: o.force ? "fresh" : "cached" }; } } as unknown as TokenManager;
-  const run = (status: string) => ensureUsable({ db, cj, tokens }, { ...JOB, connectionId: JOB.connectionId! }, status, new AbortController().signal);
+  const run = (status: string) => ensureUsable({ db, supplier: cjSupplier(cj, tokens) }, { ...JOB, connectionId: JOB.connectionId! }, status, new AbortController().signal);
   return { db, probes, forced, run };
 }
 

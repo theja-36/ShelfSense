@@ -7,8 +7,8 @@ import { hrefFor, parseQuery } from "../catalog/catalog";
 const row = (item_id: number, group_key: string, group_label: string): FailedRow => ({ item_id, item_key: "x", code: null, failed_at: "2026-11-27T10:00:00Z", label: `#${item_id}`, group_key, group_label, job_id: "j", total: 3 });
 
 test("entries are grouped by what can be retried together, keeping their order", () => {
-  const g = groupFailures([row(9, "search:a", "Search A"), row(8, "products", "Products"), row(7, "search:a", "Search A")]);
-  assert.deepEqual(g.map((x) => [x.key, x.products, x.rows.map((r) => r.item_id)]), [["search:a", false, [9, 7]], ["products", true, [8]]]);
+  const g = groupFailures([row(9, "search:cj:a", "Search A"), row(8, "products:cj", "Products"), row(7, "search:cj:a", "Search A")]);
+  assert.deepEqual(g.map((x) => [x.key, x.products, x.rows.map((r) => r.item_id)]), [["search:cj:a", false, [9, 7]], ["products:cj", true, [8]]]);
 });
 
 test("retry limits and cost follow the run limits", () => {
@@ -27,7 +27,7 @@ test("only positive whole item ids are accepted", () => {
 });
 
 test("every recorded reason has its own sentence and unknown ones stay generic", () => {
-  for (const code of ["cj_unavailable", "ip_limit", "rate_limit", "quota", "budget_exceeded", "run_points_cap", "invalid_credentials", "connection_not_active", "cj_rejected", "lease_expired", "not_found", "bad_shape"]) {
+  for (const code of ["supplier_unavailable", "ip_limit", "rate_limit", "quota", "budget_exceeded", "run_points_cap", "invalid_credentials", "connection_not_active", "supplier_rejected", "lease_expired", "not_found", "bad_shape"]) {
     assert.notEqual(itemText(code), "This couldn’t be fetched.", code);
   }
   assert.equal(itemText("<script>"), "This couldn’t be fetched.");

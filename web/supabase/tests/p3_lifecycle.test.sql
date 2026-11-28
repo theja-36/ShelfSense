@@ -9,7 +9,7 @@ insert into auth.users (id, instance_id, aud, role, email, encrypted_password, e
  ('c3000000-0000-0000-0000-0000000000c3','00000000-0000-0000-0000-000000000000','authenticated','authenticated','carol-l@example.com','',now(),now(),now()),
  ('d4000000-0000-0000-0000-0000000000d4','00000000-0000-0000-0000-000000000000','authenticated','authenticated','dave-l@example.com','',now(),now(),now());
 
-create role cj_worker_l1 nologin in role cj_worker;
+create role cj_worker_l1 nologin in role sync_worker;
 grant cj_worker_l1 to current_user with set true;
 grant usage on schema extensions to cj_worker_l1;
 alter role cj_worker_l1 set search_path = public, extensions;
@@ -83,7 +83,7 @@ select ok(not has_function_privilege('cj_worker_l1', 'public.connection_connect(
 -- ── re-verify ("check again") ──
 select pg_temp.as_admin();
 -- put c1 into a finished-with-error state: job done long ago, connection in error
-update public.sync_jobs set status = 'failed', finished_at = now() - interval '1 hour', created_at = now() - interval '1 hour', error_code = 'cj_unavailable' where connection_id = pg_temp.id('c1');
+update public.sync_jobs set status = 'failed', finished_at = now() - interval '1 hour', created_at = now() - interval '1 hour', error_code = 'supplier_unavailable' where connection_id = pg_temp.id('c1');
 update public.connections set status = 'error', status_message = 'old problem' where id = pg_temp.id('c1');
 select pg_temp.as_user('b2000000-0000-0000-0000-0000000000b2');
 select throws_ok($$select public.connection_request_validation(pg_temp.id('c1'))$$, '42501', null, 'recheck: a plain member is refused');

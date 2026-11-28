@@ -37,12 +37,13 @@ test("one run's new products: the run id is kept across pages, anything else is 
   assert.equal(parseQuery({ run: "1 or 1=1" }).run, undefined);
 });
 test("action inputs are validated before the server is called", () => {
-  assert.equal(SelectInput.safeParse({ pid: "MOCK-0001", selected: "true" }).data?.selected, true);
-  assert.equal(SelectInput.safeParse({ pid: "MOCK-0001", selected: "false" }).data?.selected, false);
-  assert.equal(SelectInput.safeParse({ pid: "a b", selected: "true" }).success, false);
-  assert.equal(SelectInput.safeParse({ pid: "x'; drop", selected: "true" }).success, false);
-  assert.equal(SelectInput.safeParse({ pid: "MOCK-1", selected: "yes" }).success, false);
-  assert.equal(HydrateOneInput.safeParse({ connectionId: "nope", pid: "A" }).success, false);
+  assert.equal(SelectInput.safeParse({ provider: "cj", pid: "MOCK-0001", selected: "true" }).data?.selected, true);
+  assert.equal(SelectInput.safeParse({ provider: "cj", pid: "MOCK-0001", selected: "false" }).data?.selected, false);
+  assert.equal(SelectInput.safeParse({ provider: "cj", pid: "a b", selected: "true" }).success, false);
+  assert.equal(SelectInput.safeParse({ provider: "cj", pid: "x'; drop", selected: "true" }).success, false);
+  assert.equal(SelectInput.safeParse({ provider: "cj", pid: "MOCK-1", selected: "yes" }).success, false);
+  assert.equal(SelectInput.safeParse({ provider: "nosuchsupplier", pid: "MOCK-1", selected: "true" }).success, false, "only suppliers in the registry");
+  assert.equal(HydrateOneInput.safeParse({ connectionId: "nope", provider: "cj", pid: "A" }).success, false);
 });
 test("display helpers", () => {
   assert.equal(priceText(null, null), "—"); assert.equal(priceText(5, 5), "USD 5.00"); assert.equal(priceText(5, 7.5, "EUR"), "EUR 5.00–7.50");
@@ -55,9 +56,9 @@ test("tracked filter survives paging; track input is strict; chunking keeps ever
   assert.equal(q.tracked, "yes");
   assert.equal(hrefFor(q), "/app/catalog?tracked=yes&page=2");
   assert.equal(parseQuery({ tracked: "' or 1=1" }).tracked, "");
-  assert.equal(TrackInput.parse({ pid: "P-1", tracked: "false" }).tracked, false);
-  assert.equal(TrackInput.safeParse({ pid: "P 1", tracked: "true" }).success, false);
-  assert.equal(TrackSelectedInput.safeParse({ tracked: "1" }).success, false);
+  assert.equal(TrackInput.parse({ provider: "cj", pid: "P-1", tracked: "false" }).tracked, false);
+  assert.equal(TrackInput.safeParse({ provider: "cj", pid: "P 1", tracked: "true" }).success, false);
+  assert.equal(TrackSelectedInput.safeParse({ provider: "cj", tracked: "1" }).success, false);
   const ids = Array.from({ length: 201 }, (_, i) => `P${i}`);
   assert.deepEqual(chunks(ids, 100).map((c) => c.length), [100, 100, 1]);
   assert.deepEqual(chunks(ids, 100).flat(), ids);

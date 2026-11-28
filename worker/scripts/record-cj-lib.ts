@@ -400,7 +400,7 @@ export async function recordCj(o: RecordOptions): Promise<RecordResult> {
       const clean = sanitize(body, secrets, spent);
       dropped += clean.privateRowsDropped;
       const file = `${h.name}.json`;
-      await writeFile(join(o.outDir, file), JSON.stringify({ request: sanitize(h.request, secrets, spent).value, httpStatus: h.status, bytes: Buffer.byteLength(h.text), body: clean.value }, null, 2) + "\n");
+      await writeFile(join(o.outDir, file), JSON.stringify({ source: "recorded", request: sanitize(h.request, secrets, spent).value, httpStatus: h.status, bytes: Buffer.byteLength(h.text), body: clean.value }, null, 2) + "\n");
       files.push(file);
     }
     const report = [

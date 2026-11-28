@@ -1,4 +1,5 @@
 {
+  "source": "recorded",
   "request": "POST /authentication/refreshAccessToken",
   "httpStatus": 200,
   "bytes": 1561,

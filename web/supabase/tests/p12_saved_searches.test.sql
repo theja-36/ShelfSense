@@ -8,8 +8,8 @@ insert into auth.users (id, instance_id, aud, role, email, encrypted_password, e
 select ('a1000000-0000-0000-0000-00000000000' || n)::uuid, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ss-' || n || '@example.com', '', now(), now(), now()
   from generate_series(1, 5) n;
 
-create role cj_worker_q1 nologin in role cj_worker;
-create role cj_worker_q2 nologin in role cj_worker;
+create role cj_worker_q1 nologin in role sync_worker;
+create role cj_worker_q2 nologin in role sync_worker;
 grant cj_worker_q1, cj_worker_q2 to current_user with set true;
 grant usage on schema extensions to cj_worker_q1, cj_worker_q2;
 alter role cj_worker_q1 set search_path = public, extensions;
@@ -136,23 +136,23 @@ begin
 end $$;
 
 -- ── grants ──
-select ok(has_function_privilege('cj_worker', f, 'execute'), 'worker may call ' || f)
+select ok(has_function_privilege('sync_worker', f, 'execute'), 'worker may call ' || f)
   from unnest(array['public.enqueue_due_saved_searches()','public.job_should_yield(uuid,uuid)']) f;
 select ok(not has_function_privilege(r, f, 'execute'), r || ' may not call ' || f)
   from unnest(array['anon','authenticated']) r,
        unnest(array['public.enqueue_due_saved_searches()','public.job_should_yield(uuid,uuid)','public._open_failures(uuid)','public._record_unreached(public.sync_jobs,text)','public._saved_search_params(jsonb)']) f;
 select ok(not has_function_privilege(r, f, 'execute'), r || ' may not call ' || f)
-  from unnest(array['anon','cj_worker']) r,
-       unnest(array['public.saved_search_create(uuid,text,jsonb,smallint)','public.saved_search_set_schedule(uuid,smallint)','public.saved_search_delete(uuid)',
+  from unnest(array['anon','sync_worker']) r,
+       unnest(array['public.saved_search_create(uuid,text,text,jsonb,smallint)','public.saved_search_set_schedule(uuid,smallint)','public.saved_search_delete(uuid)',
                     'public.saved_search_run(uuid)','public.failed_items(uuid,integer)','public.request_retry_items(uuid,bigint[])','public.dismiss_failed_items(uuid,bigint[])']) f;
 select ok(not has_table_privilege('authenticated', 'public.saved_searches', 'INSERT,UPDATE,DELETE'), 'signed-in users cannot write saved_searches directly');
 select ok(not has_table_privilege('anon', 'public.saved_searches', 'SELECT'), 'anon cannot read saved_searches');
-select ok(not has_table_privilege('cj_worker', 'public.saved_searches', 'SELECT,INSERT,UPDATE,DELETE'), 'the worker role has no table access');
+select ok(not has_table_privilege('sync_worker', 'public.saved_searches', 'SELECT,INSERT,UPDATE,DELETE'), 'the worker role has no table access');
 
 -- ── saving ──
 select pg_temp.as(2);
-select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'x', '{}', 24::smallint) $$, '55000', 'connection_not_active', 'no schedule without an active connection');
-insert into ids select 's0', public.saved_search_create(pg_temp.id('w1'), 'Saved only', '{"keyWord":"lamp"}');
+select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'cj', 'x', '{}', 24::smallint) $$, '55000', 'connection_not_active', 'no schedule without an active connection');
+insert into ids select 's0', public.saved_search_create(pg_temp.id('w1'), 'cj', 'Saved only', '{"keyWord":"lamp"}');
 select pg_temp.as_admin();
 select is((pg_temp.s('s0')).every_hours, null, 'saving without a connection is fine, unscheduled');
 delete from public.saved_searches;
@@ -167,29 +167,29 @@ update public.worker_nodes set assigned_accounts = 1 where label = 'q-node-1';
 select pg_temp.clear_jobs();
 
 select pg_temp.as(3);
-select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'Lamps', '{}') $$, '42501', null, 'a member cannot save a search');
+select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'cj', 'Lamps', '{}') $$, '42501', null, 'a member cannot save a search');
 select pg_temp.as(4);
-select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'Lamps', '{}') $$, '42501', null, 'a viewer cannot');
+select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'cj', 'Lamps', '{}') $$, '42501', null, 'a viewer cannot');
 select pg_temp.as(5);
-select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'Lamps', '{}') $$, '42501', null, 'an outsider cannot');
+select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'cj', 'Lamps', '{}') $$, '42501', null, 'an outsider cannot');
 select pg_temp.as(2);
-select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), '   ', '{}') $$, '22023', 'invalid name', 'a name is required');
-select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), repeat('n', 61), '{}') $$, '22023', 'invalid name', 'at most 60 characters');
-select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'Lamps', '{}', 6::smallint) $$, '22023', null, 'only the offered schedules');
-select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'Lamps', '{"maxPages":9}') $$, '22023', null, 'search settings are validated');
-insert into ids select 's1', public.saved_search_create(pg_temp.id('w1'), E'  Lamps\t ', '{"keyWord":"lamp","orderBy":3,"maxPages":2,"junk":"x"}', 24::smallint);
-select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'LAMPS', '{}') $$, '23505', 'name_taken', 'names are unique, ignoring case');
+select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'cj', '   ', '{}') $$, '22023', 'invalid name', 'a name is required');
+select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'cj', repeat('n', 61), '{}') $$, '22023', 'invalid name', 'at most 60 characters');
+select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'cj', 'Lamps', '{}', 6::smallint) $$, '22023', null, 'only the offered schedules');
+select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'cj', 'Lamps', '{"maxPages":9}') $$, '22023', null, 'search settings are validated');
+insert into ids select 's1', public.saved_search_create(pg_temp.id('w1'), 'cj', E'  Lamps\t ', '{"keyWord":"lamp","orderBy":3,"maxPages":2,"junk":"x"}', 24::smallint);
+select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'cj', 'LAMPS', '{}') $$, '23505', 'name_taken', 'names are unique, ignoring case');
 select pg_temp.as_admin();
 select is((pg_temp.s('s1')).name, 'Lamps', 'the name is tidied');
 select is((pg_temp.s('s1')).params, '{"keyWord":"lamp","orderBy":0,"maxPages":2,"pageSize":100}'::jsonb, 'CJ''s default order and unknown keys dropped');
 select is((pg_temp.s('s1')).next_run_at, now(), 'a new schedule is due at once');
 select is(pg_temp.events('saved_search_created'), 2, 'saving is recorded');
 select pg_temp.as(1);
-insert into ids select 's2', public.saved_search_create(pg_temp.id('w1'), 'Chairs', '{"keyWord":"chair","maxPages":5}');
-insert into ids select 's3', public.saved_search_create(pg_temp.id('w1'), 'Three', '{}');
-insert into ids select 's4', public.saved_search_create(pg_temp.id('w1'), 'Four', '{}');
-insert into ids select 's5', public.saved_search_create(pg_temp.id('w1'), 'Five', '{}');
-select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'Six', '{}') $$, '54000', 'search_limit', 'five saved searches at most');
+insert into ids select 's2', public.saved_search_create(pg_temp.id('w1'), 'cj', 'Chairs', '{"keyWord":"chair","maxPages":5}');
+insert into ids select 's3', public.saved_search_create(pg_temp.id('w1'), 'cj', 'Three', '{}');
+insert into ids select 's4', public.saved_search_create(pg_temp.id('w1'), 'cj', 'Four', '{}');
+insert into ids select 's5', public.saved_search_create(pg_temp.id('w1'), 'cj', 'Five', '{}');
+select throws_ok($$ select public.saved_search_create(pg_temp.id('w1'), 'cj', 'Six', '{}') $$, '54000', 'search_limit', 'five saved searches at most');
 select pg_temp.as(4);
 select is((select count(*)::int from public.saved_searches), 5, 'every member can read them');
 select pg_temp.as(5);
@@ -295,35 +295,35 @@ select is(pg_temp.work('select done_pages from public.discovery_begin($job, $tok
 select pg_temp.commit_page(2, 2);
 select pg_temp.complete();
 select is((pg_temp.j(pg_temp.run_id())).status, 'succeeded', 'finished');
-select is((select first_seen_job from public.catalog_products where cj_pid = 'NEW1'), pg_temp.run_id(), 'new products are tied to the run that found them');
+select is((select first_seen_job from public.catalog_products where supplier_product_id = 'NEW1'), pg_temp.run_id(), 'new products are tied to the run that found them');
 
 -- ── CJ outage: wait and try again ──
 select pg_temp.clear_jobs();
 select pg_temp.fresh_day();
 update public.saved_searches set next_run_at = now() + interval '1 day';
-select pg_temp.scheduled_run('s1', 'cj_unavailable');
+select pg_temp.scheduled_run('s1', 'supplier_unavailable');
 select ok((pg_temp.c()).refresh_wait_until = now() + interval '30 minutes', 'the account waits 30 minutes');
 select is((pg_temp.s('s1')).next_run_at, now() + interval '30 minutes', 'and the search is due right after the wait, not in two days');
 select is((pg_temp.s('s1')).failures::int, 0, 'an outage is not counted against the search');
 select ok(exists (select 1 from public.integration_events where kind = 'refresh_waiting' and message = 'Scheduled searches are waiting for CJ'), 'recorded');
 update public.connections set refresh_wait_until = now() - interval '1 second' where id = pg_temp.id('c1');
-select pg_temp.scheduled_run('s1', 'cj_unavailable');
+select pg_temp.scheduled_run('s1', 'supplier_unavailable');
 select ok((pg_temp.c()).refresh_wait_until = now() + interval '60 minutes', 'the wait doubles');
 update public.connections set refresh_wait_until = now() - interval '1 second' where id = pg_temp.id('c1');
 select pg_temp.scheduled_run('s1', 'ok');
 select ok((pg_temp.c()).refresh_wait_until is null and (pg_temp.c()).refresh_wait_count = 0, 'a run that works ends the waiting');
 
 -- ── five other failures in a row turn the schedule off ──
-select pg_temp.scheduled_run('s1', 'cj_rejected') from generate_series(1, 4);
+select pg_temp.scheduled_run('s1', 'supplier_rejected') from generate_series(1, 4);
 select is((pg_temp.s('s1')).failures::int, 4, 'four counted');
 select is((pg_temp.s('s1')).every_hours::int, 48, 'still scheduled');
 select pg_temp.scheduled_run('s1', 'budget_exceeded');
 select is((pg_temp.s('s1')).failures::int, 4, 'running out of points is not a failure of the search');
 select pg_temp.scheduled_run('s1', 'ok');
 select is((pg_temp.s('s1')).failures::int, 0, 'one success starts over');
-select pg_temp.scheduled_run('s1', 'cj_rejected') from generate_series(1, 5);
+select pg_temp.scheduled_run('s1', 'supplier_rejected') from generate_series(1, 5);
 select ok((pg_temp.s('s1')).every_hours is null and (pg_temp.s('s1')).next_run_at is null, 'the fifth turns the schedule off');
-select is((pg_temp.s('s1')).paused_reason, 'cj_rejected', 'and says why');
+select is((pg_temp.s('s1')).paused_reason, 'supplier_rejected', 'and says why');
 select is(pg_temp.events('saved_search_paused'), 1, 'once');
 select is((pg_temp.s('s2')).every_hours::int, 24, 'other searches keep their schedule');
 select pg_temp.as(2);
@@ -374,10 +374,10 @@ select is(pg_temp.open_count(), 2, 'both on the list');
 insert into public.sync_jobs (workspace_id, connection_id, kind, trigger, params, title)
 values (pg_temp.id('w1'), pg_temp.id('c1'), 'webhook_refresh', 'system', '{"pids":["NEW1","P2","bad pid"]}', 'CJ reported changes: 2 products');
 select is(pg_temp.claim(), 'webhook_refresh', 'claimed');
-select pg_temp.fail('cj_unavailable');
+select pg_temp.fail('supplier_unavailable');
 select is((select count(*)::int from public.sync_job_items where job_id = pg_temp.run_id()), 2, 'its products are recorded (unreadable ids are skipped)');
 select is(pg_temp.open_count(), 4, 'and listed');
-select is((select * from pg_temp.open_items() limit 1), 'products pid:NEW1 cj_unavailable', 'products form one group');
+select is((select * from pg_temp.open_items() limit 1), 'products:cj pid:NEW1 supplier_unavailable', 'products form one group');
 select pg_temp.as(3);
 select is((select label from public.failed_items(pg_temp.id('w1')) where item_key = 'pid:NEW1'), 'Found NEW1', 'named by the product title');
 select is((select group_label from public.failed_items(pg_temp.id('w1')) where item_key = 'page:2'), 'Saved search: Lamps', 'pages are named by their search');
@@ -434,7 +434,7 @@ insert into public.sync_jobs (workspace_id, connection_id, kind, status) values 
 insert into public.sync_job_items (job_id, workspace_id, connection_id, item_key, status)
 select id, workspace_id, connection_id, 'pid:P2', 'succeeded' from public.sync_jobs where kind = 'hydrate' and status = 'succeeded';
 select is(pg_temp.open_count(), 4, 'succeeded later: gone');
-update public.catalog_products set hydrated_at = now() + interval '1 minute' where cj_pid = 'NEW1';
+update public.catalog_products set hydrated_at = now() + interval '1 minute' where supplier_product_id = 'NEW1';
 select is(pg_temp.open_count(), 3, 'details loaded since by any other route: gone');
 
 -- dismiss
@@ -447,7 +447,7 @@ select pg_temp.as_admin();
 select is(pg_temp.open_count(), 2, 'and off the list');
 insert into public.sync_jobs (workspace_id, connection_id, kind, params) values (pg_temp.id('w1'), pg_temp.id('c1'), 'refresh', '{"pids":["P3"]}');
 select pg_temp.claim();
-select pg_temp.fail('cj_unavailable');
+select pg_temp.fail('supplier_unavailable');
 select is(pg_temp.open_count(), 3, 'a new failure of a dismissed product comes back');
 update public.connections set refresh_wait_until = null, refresh_wait_count = 0 where id = pg_temp.id('c1');
 
@@ -508,7 +508,7 @@ select pg_temp.enqueue_due();
 select pg_temp.claim();
 select pg_temp.due('s2');
 select is(pg_temp.enqueue_due(), 0, 'nothing is queued beside a running scheduled search');
-select pg_temp.work('public.discovery_fail_page($job, $token, 1, ''cj_rejected'', ''boom'', 0)');
+select pg_temp.work('public.discovery_fail_page($job, $token, 1, ''supplier_rejected'', ''boom'', 0)');
 select pg_temp.complete();
 select is((pg_temp.j(pg_temp.run_id())).status, 'partially_failed', 'a scheduled run with a failed page says so');
 select is(pg_temp.enqueue_due(), 1, 'the next one follows');

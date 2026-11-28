@@ -38,7 +38,7 @@ export default function ExportsPage() {
     const why = exportBlockers(r.product, settings);
     return why.length ? [[r.product.id, why] as const] : [];
   }));
-  const items: ExportItem[] = picked.filter((r) => !held.has(r.product.id)).map((r) => (isCjRow(r) ? { product: r.product, draft: exportableDraft(drafts[r.product.pid]) } : { product: r.product, enrichment: enrichments[r.product.id] }));
+  const items: ExportItem[] = picked.filter((r) => !held.has(r.product.id)).map((r) => (isCjRow(r) ? { product: r.product, draft: exportableDraft(drafts[r.product.id]) } : { product: r.product, enrichment: enrichments[r.product.id] }));
   const { withStock, withoutStock } = shopifyFiles(items, settings, CATALOG);
   const unknownStock = new Set(items.flatMap(({ product }) => (product.provenance === "cj-live" && stockUnknown(product, settings) ? [product.id] : [])));
   const unknownKey = [...unknownStock].sort().join();
@@ -70,7 +70,7 @@ export default function ExportsPage() {
                     {unknownStock.has(r.product.id) && <span className="block text-xs text-[var(--score-mid)]">Stock unknown: goes in the separate file</span>}
                   </span>
                   {isCjRow(r) && <CjBadge />}
-                  <span className="hidden text-xs text-muted-foreground sm:block">{isCjRow(r) ? (exportableDraft(drafts[r.product.pid]) ? "Claude copy" : drafts[r.product.pid]?.inExports ? "Factual copy (Claude draft is out of date)" : "Factual copy") : enrichments[r.product.id]?.source === "claude" ? "AI copy" : "Template copy"}</span>
+                  <span className="hidden text-xs text-muted-foreground sm:block">{isCjRow(r) ? (exportableDraft(drafts[r.product.id]) ? "Claude copy" : drafts[r.product.id]?.inExports ? "Factual copy (Claude draft is out of date)" : "Factual copy") : enrichments[r.product.id]?.source === "claude" ? "AI copy" : "Template copy"}</span>
                   <ScorePill score={r.eval.overall} />
                 </li>
               ))}

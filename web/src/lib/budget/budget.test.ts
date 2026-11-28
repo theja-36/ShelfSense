@@ -5,7 +5,7 @@ import { CAP_CHOICES, CapInput, activityLabel, budgetNotice, csvCell, dayLabel, 
 const base: BudgetStatus = {
   period_key: "2026-11-27", used: 1000, reserved: 0, limit: 30000, remaining: 29000, resets_at: "2026-11-28T00:00:00Z",
   share_pct: 60, ceiling_pct: 60, cap_pct: null, override_until: null,
-  cj_total: 50000, cj_remaining: 49000, cj_used_today: 1000, cj_seen_at: "2026-11-27T09:05:00Z",
+  supplier_total: 50000, supplier_remaining: 49000, supplier_used_today: 1000, supplier_seen_at: "2026-11-27T09:05:00Z",
   reserve_points: 10000, floor_room: 39000, state: "ok", blocked_by: null,
 };
 
@@ -36,12 +36,12 @@ test("a used-up limit says so, names the own cap, and keeps saved work", () => {
 });
 
 test("the reserve is named as the reason, with CJ's figure and when it was reported", () => {
-  const n = budgetNotice({ ...base, cj_remaining: 9000, remaining: 0, floor_room: 0, state: "blocked", blocked_by: "reserve" })!;
+  const n = budgetNotice({ ...base, supplier_remaining: 9000, remaining: 0, floor_room: 0, state: "blocked", blocked_by: "reserve" })!;
   assert.equal(n.title, "Paused to keep CJ points for your other tools");
   assert.match(n.body, /9,000 points left \(09:05 UTC\)/);
   assert.match(n.body, /10,000 of them are kept/);
   assert.match(n.body, /00:00 UTC/);
-  const w = budgetNotice({ ...base, cj_remaining: 10040, remaining: 40, floor_room: 40, state: "warning", blocked_by: "reserve" })!;
+  const w = budgetNotice({ ...base, supplier_remaining: 10040, remaining: 40, floor_room: 40, state: "warning", blocked_by: "reserve" })!;
   assert.equal(w.tone, "warn");
   assert.match(w.title, /Only 40 CJ points/);
 });

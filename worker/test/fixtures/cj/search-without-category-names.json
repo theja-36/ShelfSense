@@ -1,4 +1,5 @@
 {
+  "source": "recorded",
   "request": "GET /product/listV2 {\"page\":1,\"pageSize\":20,\"orderBy\":3}",
   "httpStatus": 200,
   "bytes": 23567,

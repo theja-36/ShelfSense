@@ -1,5 +1,13 @@
 /**
  * Mock CJ API 2.0 for local development and tests. NOT a real service: no real credentials are ever needed.
+ *
+ * Where its behaviour comes from. Only the "recorded" part counts as seen from real CJ.
+ * @data recorded: the shapes of sign-in, wrong key (1600005), the product list (with and without category names), product
+ *   details (stock null) and "product not found" (charged), from the S9a recordings; see test/fixtures/cj/.
+ * @data documented: CJ's docs only, never seen for real: stock by country (mockstock), the stock lookup, webhooks and
+ *   signing, product subscriptions, points, and every other error code.
+ * @data invented: all products, ids, tokens, and the failure markers below.
+ *
  * Behaviour is chosen by a marker inside the (fake) API key, e.g.  CJUser7@api@mockinvalid-abc123  :
  *   (default)       valid key; the same key gets the same token within a day (as CJ documents)
  *   mockinvalid     code 1600005            mocksuspended   code 1600014

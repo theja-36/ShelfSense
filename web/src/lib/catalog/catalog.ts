@@ -3,9 +3,10 @@
  * (enqueue_hydrate / catalog_selection_set check again); these give typed query state and friendly text.
  */
 import { z } from "zod";
+import { DEFAULT_SUPPLIER, supplierByKey } from "../suppliers/registry";
 
 export const PAGE_SIZE = 25;
-export const HYDRATE_POINTS = 10;          // CJ product/query cost, mirrored from the worker
+export const HYDRATE_POINTS = DEFAULT_SUPPLIER.costs.product;   // checked against the engine and the database by a test
 export const MAX_HYDRATE = 25;             // products per hydrate run
 export const MAX_SELECTION = 200;
 export const MAX_TRACKED = 200;           // products per workspace that updates and alerts cover
@@ -68,14 +69,15 @@ export function hrefFor(q: CatalogQuery, patch: Partial<CatalogQuery> = {}): str
 }
 
 export const PidInput = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
-export const ProductPid = z.object({ pid: PidInput });
-export const SelectInput = z.object({ pid: PidInput, selected: z.enum(["true", "false"]).transform((v) => v === "true") });
-export const TrackInput = z.object({ pid: PidInput, tracked: z.enum(["true", "false"]).transform((v) => v === "true") });
-export const TrackSelectedInput = z.object({ tracked: z.enum(["true", "false"]).transform((v) => v === "true") });
-export const PipelineInput = z.object({ pid: PidInput, on: z.enum(["true", "false"]).transform((v) => v === "true") });
+export const ProviderInput = z.string().refine((k) => !!supplierByKey(k), "Unknown supplier.");
+export const SelectInput = z.object({ provider: ProviderInput, pid: PidInput, selected: z.enum(["true", "false"]).transform((v) => v === "true") });
+export const TrackInput = z.object({ provider: ProviderInput, pid: PidInput, tracked: z.enum(["true", "false"]).transform((v) => v === "true") });
+export const TrackSelectedInput = z.object({ provider: ProviderInput, tracked: z.enum(["true", "false"]).transform((v) => v === "true") });
+export const PipelineInput = z.object({ provider: ProviderInput, pid: PidInput, on: z.enum(["true", "false"]).transform((v) => v === "true") });
 export const chunks = <T>(list: T[], size: number): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
-export const HydrateOneInput = z.object({ connectionId: z.uuid(), pid: PidInput });
-export const HydrateSelectedInput = z.object({ connectionId: z.uuid() });
+export const HydrateOneInput = z.object({ connectionId: z.uuid(), provider: ProviderInput, pid: PidInput });
+export const HydrateSelectedInput = z.object({ connectionId: z.uuid(), provider: ProviderInput });
+export const SendSelectedInput = z.object({ provider: ProviderInput });
 
 export const hydrateCost = (n: number) => n * HYDRATE_POINTS;
 

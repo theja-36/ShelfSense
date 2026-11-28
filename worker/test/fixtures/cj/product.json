@@ -1,4 +1,5 @@
 {
+  "source": "recorded",
   "request": "GET /product/query pid=2027654017032966146",
   "httpStatus": 200,
   "bytes": 6842,

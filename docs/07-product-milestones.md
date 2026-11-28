@@ -1,6 +1,6 @@
 # Arcatic Inventory — product milestones
 
-Written 2026-11-27. Replaces the remaining S9 sessions. **Nothing here is approved for coding yet.**
+Written 2026-11-27. Replaces the remaining S9 sessions. Milestone 1 was approved on 2026-11-27 and built; later milestones are **not** approved for coding.
 
 ## 1. Rules for every milestone
 
@@ -35,11 +35,11 @@ Anthropic: no real request has been made. Everything about it is unverified.
 Built and tested against mocks: sign-up and login, workspaces and roles, invite links, CJ and Anthropic key connection with encrypted storage, sync queue and engine, catalog search and details, shortlist and tracking, saved and scheduled searches, points budget, pipeline and scoring, Claude drafts with approval, exports.
 
 Main gaps:
-- CJ is built into the database, engine and screens by name. A second supplier would mean changing all three.
+- CJ is built into the database, engine and screens by name. A second supplier would mean changing all three. *(Milestone 1 removed this for the database and engine; screens still show one supplier.)*
 - Two product worlds: Phase 2 demo data and the live CJ catalog sit side by side.
 - Onboarding never asks you to connect anything. No password reset, account or workspace settings, notifications or admin screens.
 - No plan or billing structure, error and loading pages, security headers, CI or web deployment setup.
-- Shopify export writes **0** for unknown stock.
+- Shopify export writes **0** for unknown stock. *(Fixed in milestone 1.)*
 
 ## 4. Milestones
 

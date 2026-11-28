@@ -12,11 +12,11 @@ const content: DraftContent = {
   searchTitle: "Folding desk lamp", searchDescription: "A compact lamp.", tags: ["desk lamp", "lamp, folding", "desk lamp"], imageAlt: "Folding desk lamp",
 };
 const base: CjCopy = { title: "Old", slug: "old-slug", description: "old", metaTitle: "old", metaDescription: "old", tags: ["old"], imageAlts: ["a", "b"], jsonLd: { "@type": "Product", name: "Old", offers: { price: "9.00" } } };
-const row = { cj_pid: "P1", request_id: "r1", content, flags: [], model: "claude-sonnet-5-5", in_exports: true, stale: false, created_at: "2026-11-27T00:00:00Z" };
+const row = { provider: "cj", supplier_product_id: "P1", request_id: "r1", content, flags: [], model: "claude-sonnet-5-5", in_exports: true, stale: false, created_at: "2026-11-27T00:00:00Z" };
 const usage: AiUsage = { connection: "active", limitCents: 1000, usedMicro: 0, heldMicro: 0, reserveMicro: 150_000, hourUsed: 0, hourCap: 20, resetsAt: "2026-12-01T00:00:00Z" };
 
 test("only an approved, unflagged, current draft is exportable", () => {
-  const d = parseDrafts([row]).P1!;
+  const d = parseDrafts([row])["cj-P1"]!;
   assert.deepEqual(exportableDraft(d), content);
   assert.equal(exportableDraft({ ...d, inExports: false }), undefined);
   assert.equal(exportableDraft({ ...d, stale: true }), undefined);
@@ -107,7 +107,7 @@ test("database refusals read as plain sentences", () => {
 
 test("the Shopify file uses an approved draft and the factual copy otherwise", () => {
   const product = catalogToProduct({
-    cj_pid: "P1", sku: "SPU-1", title: "Desk Cable Organiser", availability: "active", image_urls: ["https://img.example/a.jpg"], currency: "USD", weight_g: 320, hydrated_at: "2026-11-27T10:00:00Z",
+    provider: "cj", supplier_product_id: "P1", sku: "SPU-1", title: "Desk Cable Organiser", availability: "active", image_urls: ["https://img.example/a.jpg"], currency: "USD", weight_g: 320, hydrated_at: "2026-11-27T10:00:00Z",
     variants: [{ vid: "V1", sku: "SKU-1", key: "Black", price: 4, weightG: 300, stock: { US: 12 } }],
   })!;
   const settings = mergeSettings({ cj: { ...DEFAULT_SETTINGS.cj, shippingCost: 3 } });

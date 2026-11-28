@@ -45,7 +45,7 @@ cleanup()
 
 uid = str(uuid.uuid4())
 psql(f"""
-create role cj_worker_br1 nologin in role cj_worker;
+create role cj_worker_br1 nologin in role sync_worker;
 grant cj_worker_br1 to postgres with set true;
 insert into public.worker_nodes (label, db_role, capacity_accounts) values ('br-node','cj_worker_br1',5);
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
@@ -158,7 +158,7 @@ check("exactly ONE discovery job exists for the connection", psql(f"select count
 # ── Phase 4 ──
 print("Phase 4: hydrate-sized holds (10 points) and mixed 10/50-point holds from 8 parallel sessions")
 psql(f"delete from public.sync_jobs where connection_id='{CID}' and status in ('queued','running'); delete from public.budget_reservations where workspace_id='{WS}'; delete from public.budget_usage where workspace_id='{WS}';")
-psql(f"insert into public.catalog_products (workspace_id, connection_id, cj_pid, title, raw_hash) select '{WS}', '{CID}', 'R' || g, 'Race product ' || g, repeat('a', 64) from generate_series(1, 30) g on conflict do nothing;")
+psql(f"insert into public.catalog_products (workspace_id, connection_id, provider, supplier_product_id, title, raw_hash) select '{WS}', '{CID}', 'cj', 'R' || g, 'Race product ' || g, repeat('a', 64) from generate_series(1, 30) g on conflict do nothing;")
 def claim_hydrate():
     psql(f"insert into public.sync_jobs (workspace_id, connection_id, kind, priority, params) values ('{WS}','{CID}','hydrate',1,'{{\"pids\":[\"R1\"]}}'::jsonb);")
     out = psql("set role cj_worker_br1; select job_id || '|' || claim_token from public.claim_sync_job('br-w', 300);")
@@ -243,7 +243,7 @@ def ledger_sum():
 print("Phase 6: while 8 sessions reserve 10 points at a time (limit 1,000), the owner drops the share to 10 % (125), below what is already held, 5 rounds")
 rounds, unbalanced = [], []
 for _ in range(5):
-    psql("begin; " + as_owner(f"select public.budget_set_cap('{WS}', null);") + " commit;")
+    psql("begin; " + as_owner(f"select public.budget_set_cap('{WS}', 'cj', null);") + " commit;")
     reset_day()
     job, token = claim_job()
     base_sum = ledger_sum()
@@ -257,7 +257,7 @@ for _ in range(5):
     [t.start() for t in ts]
     while len(got) < 15 and any(t.is_alive() for t in ts): time.sleep(0.01)
     # inside the same transaction as the change: what was already held at the moment the new cap took effect
-    out = psql("begin; " + as_owner(f"select public.budget_set_cap('{WS}', 10);") + f" select 'AT=' || coalesce((select used + reserved from public.budget_usage where workspace_id='{WS}'), 0); commit;")
+    out = psql("begin; " + as_owner(f"select public.budget_set_cap('{WS}', 'cj', 10);") + f" select 'AT=' || coalesce((select used + reserved from public.budget_usage where workspace_id='{WS}'), 0); commit;")
     at = int([l for l in out.splitlines() if l.startswith("AT=")][-1][3:])
     [t.join() for t in ts]
     final = int(psql(f"select used + reserved from public.budget_usage where workspace_id='{WS}'"))
@@ -267,7 +267,7 @@ for _ in range(5):
 check("the cap landed above the new limit and below the old one in every round", all(125 < at < 1000 for at, _ in rounds), f"(held at change, held at end) = {rounds}")
 check("nothing at all was granted after the cap took effect", all(final == at for at, final in rounds), f"{rounds}")
 check("the ledger stayed in step", not unbalanced, f"{unbalanced}")
-psql("begin; " + as_owner(f"select public.budget_set_cap('{WS}', null);") + " commit;")
+psql("begin; " + as_owner(f"select public.budget_set_cap('{WS}', 'cj', null);") + " commit;")
 
 # ── Phase 7 (S6): the reserve for other CJ tools under parallel sessions ──
 print("Phase 7: CJ reports 10,300 points left of 50,000 (reserve 10,000); 8 sessions ask for 50 points x 5")

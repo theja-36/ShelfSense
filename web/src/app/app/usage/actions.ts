@@ -7,6 +7,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { friendlyRpcError, type ActionState } from "@/lib/integrations/lifecycle";
 import { CapInput } from "@/lib/budget/budget";
 import { LimitInput } from "@/lib/ai/copy";
+import { DEFAULT_SUPPLIER } from "@/lib/suppliers/registry";
 
 /** The workspace's own lower cap. Runs under the signed-in user's JWT; the role and the range are decided again in SQL. */
 export async function setCap(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -18,7 +19,7 @@ export async function setCap(_prev: ActionState, formData: FormData): Promise<Ac
   const parsed = CapInput.safeParse({ pct: typeof pct === "string" ? pct : "" });
   if (!parsed.success) return { ok: false, message: "Please choose one of the offered limits." };
   const supabase = await createClient();
-  const { error } = await supabase.rpc("budget_set_cap", { p_workspace: session.workspace.id, p_pct: parsed.data.pct as number });
+  const { error } = await supabase.rpc("budget_set_cap", { p_workspace: session.workspace.id, p_provider: DEFAULT_SUPPLIER.key, p_pct: parsed.data.pct as number });
   if (error) return { ok: false, message: friendlyRpcError(error, "set_cap") };
   revalidatePath("/app/usage");
   revalidatePath("/app/sync");

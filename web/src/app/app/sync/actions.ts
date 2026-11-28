@@ -9,6 +9,7 @@ import { JobIdInput, RunInput, toParams } from "@/lib/sync/sync";
 import { SaveInput, ScheduleInput, SearchIdInput } from "@/lib/searches/searches";
 import { ItemsInput } from "@/lib/failures/failures";
 import { AlertsInput, RefreshInput } from "@/lib/updates/updates";
+import { DEFAULT_SUPPLIER } from "@/lib/suppliers/registry";
 
 /**
  * Start / stop / retry a discovery run. Runs under the signed-in user's own JWT (no service key exists in this app);
@@ -114,7 +115,7 @@ export async function saveSearch(_prev: ActionState, formData: FormData): Promis
   const session = await getSession();
   if (session.mode !== "cloud") return { ok: false, message: "Sign in to save a search." };
   const supabase = await createClient();
-  const { error } = await supabase.rpc("saved_search_create", { p_workspace: session.workspace.id, p_name: meta.data.name, p_params: toParams(search.data) as never, p_every_hours: meta.data.hours as number });
+  const { error } = await supabase.rpc("saved_search_create", { p_workspace: session.workspace.id, p_provider: DEFAULT_SUPPLIER.key, p_name: meta.data.name, p_params: toParams(search.data) as never, p_every_hours: meta.data.hours as number });
   if (error) return { ok: false, message: friendlyRpcError(error, "search_save") };
   revalidatePath(PATH); revalidatePath("/app/usage");
   return done();

@@ -3,6 +3,7 @@
  * Only the worker holds the key. Nothing here trusts the message: it yields product / variant ids that are merely hints.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
+import type { AlertRefs } from "../suppliers/contract.js";
 
 export function verifySignature(openId: string, rawBody: string, sign: string): boolean {
   if (!openId) return false;
@@ -14,15 +15,13 @@ export function verifySignature(openId: string, rawBody: string, sign: string): 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_IDS = 500;
 
-export interface WebhookRefs { type: string; pids: string[]; vids: string[] }
-
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * Pulls product / variant ids out of a (verified) message. Returns null when it is not a message at all.
  * Tolerates trailing commas (CJ's own documented VARIANT sample has one). Order / logistics and other topics yield no ids.
  */
-export function parseMessage(rawBody: string): WebhookRefs | null {
+export function parseMessage(rawBody: string): AlertRefs | null {
   let msg: unknown;
   try { msg = JSON.parse(rawBody); }
   catch {

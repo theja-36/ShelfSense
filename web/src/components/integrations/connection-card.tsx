@@ -1,29 +1,33 @@
 import { Clock3, KeyRound, ShieldCheck } from "lucide-react";
 import type { Database } from "@/lib/supabase/database.types";
-import { PROVIDER_NAME, renewalWarning, statusGuide } from "@/lib/integrations/lifecycle";
+import { providerName, renewalWarning, statusGuide } from "@/lib/integrations/lifecycle";
+import { SUPPLIERS, supplierByKey, type Supplier } from "@/lib/suppliers/registry";
 import { StatusChip, type ConnectionStatus } from "./status-chip";
-import { CheckAgainButton, ConnectAnthropicDialog, ConnectCjDialog, DisconnectDialog, RotateKeyDialog } from "./connection-actions";
+import { CheckAgainButton, ConnectAnthropicDialog, ConnectSupplierDialog, DisconnectDialog, RotateKeyDialog } from "./connection-actions";
 
 export type ConnectionRow = Database["public"]["Tables"]["connections"]["Row"];
 export interface ActivityRow { id: number; kind: string; severity: string; message: string | null; created_at: string; meta?: unknown }
 
-const PROVIDERS = {
-  cj: { name: "CJ Dropshipping", blurb: "Search CJ products, read details, variants, stock and prices, and optionally receive product-change alerts. Arcatic never places orders, and changes nothing in your CJ account unless you turn alerts on." },
-  anthropic: { name: "Anthropic (Claude)", blurb: "Your own Anthropic account, for Claude-written copy billed to you by Anthropic. You ask for each listing draft yourself, on a pipeline product’s page." },
-} as const;
-
-const EMPTY = {
-  cj: {
-    title: "No CJ account connected yet",
-    admin: "Connect your own CJ API key. It is stored encrypted on the server and never shown again.",
-    other: "Only workspace admins can connect integrations. Ask an admin to connect your CJ account.",
-  },
-  anthropic: {
+const AI = {
+  name: "Anthropic (Claude)",
+  blurb: "Your own Anthropic account, for Claude-written copy billed to you by Anthropic. You ask for each listing draft yourself, on a pipeline product’s page.",
+  empty: {
     title: "No Anthropic key connected yet",
-    admin: "Add your own Anthropic API key. It is stored encrypted on the server and never shown again. It is used only when you press “Write with Claude” on a CJ pipeline product.",
+    admin: "Add your own Anthropic API key. It is stored encrypted on the server and never shown again. It is used only when you press “Write with Claude” on a pipeline product from your supplier.",
     other: "Only workspace admins can connect integrations. Ask an admin to connect your Anthropic account.",
   },
-} as const;
+};
+const supplierCard = (s: Supplier) => ({
+  name: s.title,
+  blurb: s.blurb,
+  empty: {
+    title: `No ${s.name} account connected yet`,
+    admin: `Connect your own ${s.name} API key. It is stored encrypted on the server and never shown again.`,
+    other: `Only workspace admins can connect integrations. Ask an admin to connect your ${s.name} account.`,
+  },
+});
+/** Every provider the screen can show: the registry's suppliers, then the AI service. */
+export const CARD_PROVIDERS = [...SUPPLIERS.map((s) => s.key), "anthropic"];
 
 // Deterministic (server-rendered, UTC) so there is no hydration mismatch.
 const fmt = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(iso)) + " UTC" : "—");
@@ -39,12 +43,13 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 export function ConnectionCard({ provider, connection, canManage, engineOnline = true, activity = [] }: {
-  provider: keyof typeof PROVIDERS; connection: ConnectionRow | null; canManage: boolean; engineOnline?: boolean; activity?: ActivityRow[];
+  provider: string; connection: ConnectionRow | null; canManage: boolean; engineOnline?: boolean; activity?: ActivityRow[];
 }) {
-  const p = PROVIDERS[provider];
-  const empty = EMPTY[provider];
+  const supplier = supplierByKey(provider);
+  const p = supplier ? supplierCard(supplier) : AI;
+  const empty = p.empty;
   const label = (kind: string, meta?: unknown) => {
-    if (kind === "validated") return `Verified with ${PROVIDER_NAME[provider]}`;
+    if (kind === "validated") return `Verified with ${providerName(provider)}`;
     // the same job events serve key checks and writing
     if (kind.startsWith("job_") && (meta as { kind?: string } | null | undefined)?.kind === "ai_copy") return { job_succeeded: "Writing finished", job_failed: "Writing failed", job_cancelled: "Writing cancelled", job_retry_scheduled: "Writing will be retried" }[kind] ?? "Writing";
     return KIND_LABEL[kind] ?? kind.replaceAll("_", " ");
@@ -52,7 +57,7 @@ export function ConnectionCard({ provider, connection, canManage, engineOnline =
   const live = connection && connection.status !== "disconnected";
   const guide = live ? statusGuide(connection.status, connection.status_code, provider) : null;
   const waiting = live && (connection.status === "verifying" || connection.status === "pending");
-  const renewal = live ? renewalWarning(connection.status, connection.token_renewal_failures, connection.access_expires_at) : null;
+  const renewal = live ? renewalWarning(connection.status, connection.token_renewal_failures, connection.access_expires_at, undefined, provider) : null;
   return (
     <section className="surface p-5" aria-labelledby={`conn-${provider}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -80,10 +85,10 @@ export function ConnectionCard({ provider, connection, canManage, engineOnline =
           <div><dt className="flex items-center gap-1 text-[11px] uppercase tracking-wider text-muted-foreground"><KeyRound className="size-3" /> Key</dt><dd className="font-mono text-xs">{connection.key_hint ?? "—"}</dd></div>
           <div><dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Connected</dt><dd>{fmt(connection.connected_at)}</dd></div>
           <div><dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Last verified</dt><dd>{fmt(provider === "anthropic" && connection.status !== "active" ? null : connection.last_validated_at)}</dd></div>
-          {provider === "cj" && (
+          {supplier && (
             <>
               <div><dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Last successful sync</dt><dd>{fmt(connection.last_success_at)}</dd></div>
-              <div><dt className="text-[11px] uppercase tracking-wider text-muted-foreground">CJ level</dt><dd>{connection.cj_level} · {connection.qps_limit} req/s</dd></div>
+              <div><dt className="text-[11px] uppercase tracking-wider text-muted-foreground">{supplier.name} level</dt><dd>{connection.account_level} · {connection.qps_limit} req/s</dd></div>
             </>
           )}
         </dl>
@@ -102,7 +107,7 @@ export function ConnectionCard({ provider, connection, canManage, engineOnline =
               {guide.actions.includes("replace") && <RotateKeyDialog connectionId={connection.id} provider={provider} alertsOn={connection.webhook_state !== "off"} />}
               {guide.actions.includes("disconnect") && <DisconnectDialog connectionId={connection.id} provider={provider} alertsOn={connection.webhook_state !== "off"} />}
             </>
-          ) : provider === "cj" ? <ConnectCjDialog /> : <ConnectAnthropicDialog />}
+          ) : supplier ? <ConnectSupplierDialog provider={supplier.key} /> : <ConnectAnthropicDialog />}
         </div>
       )}
 

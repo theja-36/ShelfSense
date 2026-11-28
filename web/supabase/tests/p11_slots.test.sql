@@ -7,7 +7,7 @@ select no_plan();
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at) values
  ('a1000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-000000000000','authenticated','authenticated','alice-s@example.com','',now(),now(),now());
 
-create role cj_worker_s1 nologin in role cj_worker;
+create role cj_worker_s1 nologin in role sync_worker;
 grant cj_worker_s1 to current_user with set true;
 grant usage on schema extensions to cj_worker_s1;
 alter role cj_worker_s1 set search_path = public, extensions;
@@ -103,7 +103,7 @@ select is(pg_temp.slots(), 0, 'the slot comes back however the connection is rem
 
 select is((select count(*)::int from vault.secrets) - (select n from before_vault), 0, 'no stored key is left behind');
 select ok(not has_function_privilege(r, 'public.connection_private_free_slot()', 'execute'), r || ' may not call the release function')
-  from unnest(array['anon','authenticated','cj_worker']) r;
+  from unnest(array['anon','authenticated','sync_worker']) r;
 
 select * from finish();
 rollback;

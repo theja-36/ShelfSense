@@ -6,7 +6,7 @@ import { makeValidate } from "../../src/jobs/validate.js";
 import { CjLimiter } from "../../src/limits/rate-limiter.js";
 import type { HandlerCtx, Outcome } from "../../src/runner.js";
 import { startMockCj, type MockCj } from "../mock-cj/server.js";
-import { FakeClock, FakeDb, JOB, captureLogger } from "./helpers.js";
+import { FakeClock, FakeDb, JOB, captureLogger, cjOnly } from "./helpers.js";
 
 let mock: MockCj;
 beforeAll(async () => { mock = await startMockCj(0); });
@@ -19,7 +19,7 @@ function rig() {
   const cj = new CjClient({ baseUrl: mock.url, limiter: new CjLimiter({ nodeRps: 100, authRps: 100, connRps: 100 }, new FakeClock()), timeoutMs: 1500, log: lg.log });
   const tokens = new TokenManager(cj);
   const ctx = (): HandlerCtx => ({ job: JOB, signal: new AbortController().signal, log: lg.log });
-  return { db, lg, cj, tokens, ctx, validate: makeValidate({ db, cj, tokens, pepper: PEPPER }), refresh: makeTokenRefresh({ db, cj, tokens }) };
+  return { db, lg, cj, tokens, ctx, validate: makeValidate({ db, suppliers: cjOnly(cj, tokens), pepper: PEPPER }), refresh: makeTokenRefresh({ db, suppliers: cjOnly(cj, tokens) }) };
 }
 const keyFor = (marker: string, user = "CJUser7") => `${user}@api@${marker}abcdef0123456789`;
 const fn = (db: FakeDb, name: string) => db.of(name);
@@ -41,7 +41,7 @@ describe("validate job against the mock CJ", () => {
     expect(mock.stats().calls.find((c) => c.path === "/product/getCategory")!.viaCjHeader).toBe(true);
   });
   it("the same account yields the same fingerprint; different accounts differ; the pepper matters", async () => {
-    const fp = async (key: string, pepper = PEPPER) => { const r = rig(); r.db.secrets.api_key = key; await makeValidate({ db: r.db, cj: r.cj, tokens: r.tokens, pepper })(r.ctx()); return fn(r.db, "setFingerprint")[0]!.args[1]; };
+    const fp = async (key: string, pepper = PEPPER) => { const r = rig(); r.db.secrets.api_key = key; await makeValidate({ db: r.db, suppliers: cjOnly(r.cj, r.tokens), pepper })(r.ctx()); return fn(r.db, "setFingerprint")[0]!.args[1]; };
     const a = await fp(keyFor("one", "CJUser1")); expect(await fp(keyFor("two", "CJUser1"))).toBe(a);
     expect(await fp(keyFor("one", "CJUser2"))).not.toBe(a); expect(await fp(keyFor("one", "CJUser1"), "q".repeat(40))).not.toBe(a);
   });
@@ -81,7 +81,7 @@ describe("validate job against the mock CJ", () => {
   });
   it("5xx -> transient: retried with backoff and an attempt burned", async () => {
     const r = rig(); r.db.secrets.api_key = keyFor("mock503");
-    expect(await r.validate(r.ctx())).toMatchObject({ kind: "fail", code: "cj_unavailable", retryable: true, burnAttempt: true });
+    expect(await r.validate(r.ctx())).toMatchObject({ kind: "fail", code: "supplier_unavailable", retryable: true, burnAttempt: true });
   });
   it("a flaky CJ eventually validates", async () => {
     const r = rig(); r.db.secrets.api_key = keyFor("mockflaky");

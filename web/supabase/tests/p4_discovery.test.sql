@@ -9,8 +9,8 @@ insert into auth.users (id, instance_id, aud, role, email, encrypted_password, e
  ('c3000000-0000-0000-0000-0000000000c3','00000000-0000-0000-0000-000000000000','authenticated','authenticated','carol-d@example.com','',now(),now(),now()),
  ('d4000000-0000-0000-0000-0000000000d4','00000000-0000-0000-0000-000000000000','authenticated','authenticated','dave-d@example.com','',now(),now(),now());
 
-create role cj_worker_d1 nologin in role cj_worker;
-create role cj_worker_d2 nologin in role cj_worker;
+create role cj_worker_d1 nologin in role sync_worker;
+create role cj_worker_d2 nologin in role sync_worker;
 grant cj_worker_d1 to current_user with set true;
 grant cj_worker_d2 to current_user with set true;
 grant usage on schema extensions to cj_worker_d1, cj_worker_d2;
@@ -177,7 +177,7 @@ update public.connections set points_total = 50000, max_daily_points_pct = 60 wh
 -- ── commit a page (atomic: rows + item + progress) ──
 select pg_temp.as_node('cj_worker_d1');
 select is((select inserted || ',' || updated || ',' || unchanged || ',' || rejected from public.discovery_commit_page(pg_temp.job('run'), pg_temp.tk('run'), 1, 2, 50, $j$[
-  {"pid":"P1","sku":"SKU1","title":"Phone case blue","image":"https://img.example.com/a.jpg","sellPriceMin":1.5,"sellPriceMax":2.5,"nowPrice":"2.10","deliveryCycle":"3-5","isVideo":true,"cjStatus":"3","supplier":"Acme"},
+  {"pid":"P1","sku":"SKU1","title":"Phone case blue","image":"https://img.example.com/a.jpg","sellPriceMin":1.5,"sellPriceMax":2.5,"nowPrice":"2.10","deliveryCycle":"3-5","isVideo":true,"status":"3","supplier":"Acme"},
   {"pid":"P2","title":"Watch\tstrap\nblack","image":"http://insecure.example.com/b.jpg","deliveryCycle":"7"},
   {"pid":"P3","title":"Third product"},
   {"pid":"P4","title":""},
@@ -186,25 +186,25 @@ select is((select inserted || ',' || updated || ',' || unchanged || ',' || rejec
  ]$j$::jsonb)), '3,0,0,3', 'commit: 3 rows inserted; 3 invalid rows are rejected without sinking the page');
 select pg_temp.as_admin();
 select is((select count(*)::int from public.catalog_products where workspace_id = pg_temp.id('w1')), 3, 'commit: exactly the valid rows exist');
-select is((select title from public.catalog_products where cj_pid = 'P2' and workspace_id = pg_temp.id('w1')), 'Watch strap black', 'commit: control characters in CJ text are replaced');
-select is((select main_image is null from public.catalog_products where cj_pid = 'P2' and workspace_id = pg_temp.id('w1')), true, 'commit: a non-https image URL is dropped');
-select is((select delivery_min || '-' || delivery_max from public.catalog_products where cj_pid = 'P1' and workspace_id = pg_temp.id('w1')), '3-5', 'commit: delivery cycle "3-5" is parsed');
-select is((select delivery_min || '-' || delivery_max from public.catalog_products where cj_pid = 'P2' and workspace_id = pg_temp.id('w1')), '7-7', 'commit: delivery cycle "7" is parsed');
+select is((select title from public.catalog_products where supplier_product_id = 'P2' and workspace_id = pg_temp.id('w1')), 'Watch strap black', 'commit: control characters in CJ text are replaced');
+select is((select main_image is null from public.catalog_products where supplier_product_id = 'P2' and workspace_id = pg_temp.id('w1')), true, 'commit: a non-https image URL is dropped');
+select is((select delivery_min || '-' || delivery_max from public.catalog_products where supplier_product_id = 'P1' and workspace_id = pg_temp.id('w1')), '3-5', 'commit: delivery cycle "3-5" is parsed');
+select is((select delivery_min || '-' || delivery_max from public.catalog_products where supplier_product_id = 'P2' and workspace_id = pg_temp.id('w1')), '7-7', 'commit: delivery cycle "7" is parsed');
 select is((select status || ',' || points_used || ',' || seen_count || ',' || new_count from public.sync_job_items where job_id = pg_temp.job('run') and item_key = 'page:1'), 'succeeded,50,3,3', 'commit: the page item is succeeded with counts');
 select is((select points_used || ',' || pages_planned from public.sync_jobs where id = pg_temp.job('run')), '50,2', 'commit: job progress updated');
 select pg_temp.as_node('cj_worker_d1');
-select is((select inserted || ',' || updated || ',' || unchanged || ',' || rejected from public.discovery_commit_page(pg_temp.job('run'), pg_temp.tk('run'), 1, 2, 0, '[{"pid":"P1","sku":"SKU1","title":"Phone case blue","image":"https://img.example.com/a.jpg","sellPriceMin":1.5,"sellPriceMax":2.5,"nowPrice":"2.10","deliveryCycle":"3-5","isVideo":true,"cjStatus":"3","supplier":"Acme"},{"pid":"P3","title":"Third product"}]'::jsonb)), '0,0,2,0', 'idempotent: re-committing the same rows changes nothing (all unchanged)');
-select is((select inserted || ',' || updated || ',' || unchanged from public.discovery_commit_page(pg_temp.job('run'), pg_temp.tk('run'), 1, 2, 0, '[{"pid":"P3","title":"Third product renamed"},{"pid":"P1","sku":"SKU1","title":"Phone case blue","image":"https://img.example.com/a.jpg","sellPriceMin":1.5,"sellPriceMax":2.5,"nowPrice":"2.10","deliveryCycle":"3-5","isVideo":true,"cjStatus":"3","supplier":"Acme"}]'::jsonb)), '0,1,1', 'idempotent: only a really changed row is rewritten');
+select is((select inserted || ',' || updated || ',' || unchanged || ',' || rejected from public.discovery_commit_page(pg_temp.job('run'), pg_temp.tk('run'), 1, 2, 0, '[{"pid":"P1","sku":"SKU1","title":"Phone case blue","image":"https://img.example.com/a.jpg","sellPriceMin":1.5,"sellPriceMax":2.5,"nowPrice":"2.10","deliveryCycle":"3-5","isVideo":true,"status":"3","supplier":"Acme"},{"pid":"P3","title":"Third product"}]'::jsonb)), '0,0,2,0', 'idempotent: re-committing the same rows changes nothing (all unchanged)');
+select is((select inserted || ',' || updated || ',' || unchanged from public.discovery_commit_page(pg_temp.job('run'), pg_temp.tk('run'), 1, 2, 0, '[{"pid":"P3","title":"Third product renamed"},{"pid":"P1","sku":"SKU1","title":"Phone case blue","image":"https://img.example.com/a.jpg","sellPriceMin":1.5,"sellPriceMax":2.5,"nowPrice":"2.10","deliveryCycle":"3-5","isVideo":true,"status":"3","supplier":"Acme"}]'::jsonb)), '0,1,1', 'idempotent: only a really changed row is rewritten');
 select pg_temp.as_admin();
 select is((select count(*)::int from public.sync_job_items where job_id = pg_temp.job('run')), 1, 'idempotent: still ONE item for page 1 (no duplicate rows)');
-select is((select title from public.catalog_products where cj_pid = 'P3' and workspace_id = pg_temp.id('w1')), 'Third product renamed', 'idempotent: the changed row has the new value');
+select is((select title from public.catalog_products where supplier_product_id = 'P3' and workspace_id = pg_temp.id('w1')), 'Third product renamed', 'idempotent: the changed row has the new value');
 select pg_temp.as_node('cj_worker_d1');
 select throws_ok(format($$select * from public.discovery_commit_page(%L, %L, 1, 2, 0, %L::jsonb)$$, pg_temp.job('run'), pg_temp.tk('run'), (select jsonb_agg(jsonb_build_object('pid', 'Q' || g, 'title', 't'))::text from generate_series(1, 101) g)), '22023', null, 'commit: more than 100 rows per batch is refused');
 select throws_ok(format($$select * from public.discovery_commit_page(%L, %L, 1, 2, 0, '{"pid":"x"}'::jsonb)$$, pg_temp.job('run'), pg_temp.tk('run')), '22023', null, 'commit: rows must be an array');
 select throws_ok(format($$select * from public.discovery_commit_page(%L, %L, 0, 2, 0, '[]'::jsonb)$$, pg_temp.job('run'), pg_temp.tk('run')), '22023', null, 'commit: page numbers are bounded');
 select is((select count(*)::int from public.discovery_commit_page(pg_temp.job('run'), pg_temp.tk('run'), 2, 2, 50, jsonb_build_array(jsonb_build_object('pid', 'P1', 'title', 'Same pid, same workspace')))), 1, 'commit: page 2 may repeat a pid of page 1 (it is an upsert, never a duplicate)');
 select pg_temp.as_admin();
-select is((select count(*)::int from public.catalog_products where workspace_id = pg_temp.id('w1') and cj_pid = 'P1'), 1, 'catalog: one row per (workspace, product id)');
+select is((select count(*)::int from public.catalog_products where workspace_id = pg_temp.id('w1') and supplier_product_id = 'P1'), 1, 'catalog: one row per (workspace, product id)');
 
 -- failed pages: attempts counted, dead after 3
 select pg_temp.as_node('cj_worker_d1');
@@ -249,7 +249,7 @@ select is(public.settle_budget(pg_temp.job('run4'), pg_temp.tk('run4'), (select 
 select is(public.complete_job(pg_temp.job('run4'), pg_temp.tk('run4')), true, 'cancel: the run closes');
 select pg_temp.as_admin();
 select is((select status from public.sync_jobs where id = pg_temp.job('run4')), 'cancelled', 'cancel: ends cancelled');
-select is((select count(*)::int from public.catalog_products where cj_pid = 'LATE'), 0, 'cancel: no late row exists');
+select is((select count(*)::int from public.catalog_products where supplier_product_id = 'LATE'), 0, 'cancel: no late row exists');
 
 -- ── disconnect while discovering ──
 select pg_temp.as_user('a1000000-0000-0000-0000-0000000000a1');
@@ -263,7 +263,7 @@ select throws_ok(format($$select * from public.discovery_commit_page(%L, %L, 1, 
 select throws_ok(format($$select * from public.reserve_budget(%L, %L, 50)$$, pg_temp.job('run5'), pg_temp.tk('run5')), 'LEASE', null, 'disconnect: ...nor reserve budget');
 select pg_temp.as_admin();
 select is((select count(*)::int from public.catalog_products where workspace_id = pg_temp.id('w1')), 3, 'disconnect: products already saved are NOT removed');
-select is((select count(*)::int from public.catalog_products where cj_pid = 'AFTER'), 0, 'disconnect: no row from the late worker');
+select is((select count(*)::int from public.catalog_products where supplier_product_id = 'AFTER'), 0, 'disconnect: no row from the late worker');
 
 -- ── visibility (RLS) and grants ──
 select pg_temp.as_user('d4000000-0000-0000-0000-0000000000d4');
@@ -272,24 +272,24 @@ select is((select count(*)::int from public.sync_job_items), 3, 'RLS: a viewer c
 select cmp_ok((select count(*)::int from public.budget_usage), '>=', 1, 'RLS: a viewer can read budget usage');
 select cmp_ok((select count(*)::int from public.budget_ledger), '>=', 1, 'RLS: a viewer can read the budget ledger');
 select throws_ok($$select 1 from public.budget_reservations$$, '42501', null, 'RLS: reservations are not readable by clients at all');
-select throws_ok($$insert into public.catalog_products (workspace_id, connection_id, cj_pid, title, raw_hash) values (pg_temp.id('w1'), pg_temp.id('c1'), 'X', 'x', repeat('a', 64))$$, '42501', null, 'grants: clients cannot write the catalog');
+select throws_ok($$insert into public.catalog_products (workspace_id, connection_id, supplier_product_id, title, raw_hash) values (pg_temp.id('w1'), pg_temp.id('c1'), 'X', 'x', repeat('a', 64))$$, '42501', null, 'grants: clients cannot write the catalog');
 select throws_ok($$update public.budget_usage set limit_snapshot = 1000000$$, '42501', null, 'grants: clients cannot raise their own budget');
 select throws_ok($$delete from public.budget_ledger$$, '42501', null, 'grants: clients cannot touch the ledger');
 select throws_ok($$insert into public.sync_job_items (job_id, workspace_id, connection_id, item_key) values (pg_temp.job('run'), pg_temp.id('w1'), pg_temp.id('c1'), 'page:9')$$, '42501', null, 'grants: clients cannot write items');
 select is((select count(*)::int from public.sync_jobs where kind = 'discovery'), 5, 'RLS: a viewer sees the runs of their workspace');
-select is((select count(*)::int from public.budget_status(pg_temp.id('w1'))), 1, 'budget_status: a viewer can read today''s budget');
+select is((select count(*)::int from public.budget_status(pg_temp.id('w1'), 'cj')), 1, 'budget_status: a viewer can read today''s budget');
 select pg_temp.as_user('c3000000-0000-0000-0000-0000000000c3');
 select is((select count(*)::int from public.catalog_products), 0, 'RLS: another workspace sees none of it');
 select is((select count(*)::int from public.budget_usage), 0, 'RLS: ...nor the budget');
-select throws_ok($$select * from public.budget_status(pg_temp.id('w1'))$$, '42501', null, 'budget_status: another workspace is refused');
+select throws_ok($$select * from public.budget_status(pg_temp.id('w1'), 'cj')$$, '42501', null, 'budget_status: another workspace is refused');
 select pg_temp.as_anon();
 select throws_ok($$select 1 from public.catalog_products$$, '42501', null, 'grants: anon cannot read the catalog');
 select pg_temp.as_admin();
-select ok(not has_table_privilege('cj_worker', 'public.catalog_products', 'SELECT,INSERT,UPDATE,DELETE')
-      and not has_table_privilege('cj_worker', 'public.budget_usage', 'SELECT,INSERT,UPDATE,DELETE')
-      and not has_table_privilege('cj_worker', 'public.budget_ledger', 'SELECT,INSERT,UPDATE,DELETE')
-      and not has_table_privilege('cj_worker', 'public.budget_reservations', 'SELECT,INSERT,UPDATE,DELETE')
-      and not has_table_privilege('cj_worker', 'public.sync_job_items', 'SELECT,INSERT,UPDATE,DELETE'), 'grants: workers have NO table privileges on any S4 table (functions only)');
+select ok(not has_table_privilege('sync_worker', 'public.catalog_products', 'SELECT,INSERT,UPDATE,DELETE')
+      and not has_table_privilege('sync_worker', 'public.budget_usage', 'SELECT,INSERT,UPDATE,DELETE')
+      and not has_table_privilege('sync_worker', 'public.budget_ledger', 'SELECT,INSERT,UPDATE,DELETE')
+      and not has_table_privilege('sync_worker', 'public.budget_reservations', 'SELECT,INSERT,UPDATE,DELETE')
+      and not has_table_privilege('sync_worker', 'public.sync_job_items', 'SELECT,INSERT,UPDATE,DELETE'), 'grants: workers have NO table privileges on any S4 table (functions only)');
 select ok(not has_function_privilege('authenticated', 'public.reserve_budget(uuid,uuid,int,text)', 'EXECUTE')
       and not has_function_privilege('authenticated', 'public.settle_budget(uuid,uuid,uuid,int)', 'EXECUTE')
       and not has_function_privilege('authenticated', 'public.release_reservation(uuid,uuid,uuid)', 'EXECUTE')
@@ -301,9 +301,9 @@ select ok(has_function_privilege('authenticated', 'public.enqueue_discovery(uuid
       and has_function_privilege('authenticated', 'public.cancel_sync_job(uuid)', 'EXECUTE')
       and has_function_privilege('authenticated', 'public.request_retry_failed(uuid)', 'EXECUTE')
       and not has_function_privilege('anon', 'public.enqueue_discovery(uuid,jsonb,text)', 'EXECUTE')
-      and not has_function_privilege('cj_worker', 'public.enqueue_discovery(uuid,jsonb,text)', 'EXECUTE')
-      and not has_function_privilege('cj_worker', 'public.cancel_sync_job(uuid)', 'EXECUTE'), 'grants: only signed-in users may enqueue/cancel/retry; anon and workers may not');
-select ok(not has_function_privilege('authenticated', 'public._discovery_params(jsonb)', 'EXECUTE') and not has_function_privilege('authenticated', 'public._budget_remaining(uuid,int,smallint)', 'EXECUTE'), 'grants: internal helpers are not callable by clients');
+      and not has_function_privilege('sync_worker', 'public.enqueue_discovery(uuid,jsonb,text)', 'EXECUTE')
+      and not has_function_privilege('sync_worker', 'public.cancel_sync_job(uuid)', 'EXECUTE'), 'grants: only signed-in users may enqueue/cancel/retry; anon and workers may not');
+select ok(not has_function_privilege('authenticated', 'public._discovery_params(jsonb)', 'EXECUTE') and not has_function_privilege('authenticated', 'public._budget_remaining(uuid,text,int,smallint)', 'EXECUTE'), 'grants: internal helpers are not callable by clients');
 
 -- ── ledger is append-only; workspace deletion still cascades ──
 select throws_ok($$update public.budget_ledger set delta = 0$$, '42501', 'budget_ledger is append-only', 'ledger: UPDATE is refused even for the table owner');

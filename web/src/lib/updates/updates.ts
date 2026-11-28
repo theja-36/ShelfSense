@@ -36,19 +36,19 @@ export function alertsView(state: string | null | undefined): AlertsView {
 export function alertsFailureText(code: string | null | undefined): string {
   switch (code) {
     case "webhook_url_missing": return "The sync engine has no public web address configured, so CJ has nowhere to send alerts.";
-    case "cj_rejected_webhook": return "CJ did not accept the alert address.";
+    case "supplier_rejected_webhook": return "CJ did not accept the alert address.";
     case "budget_exceeded": return "Today’s CJ points limit was reached. It resets at 00:00 UTC.";
     case "invalid_credentials": return "CJ rejected your key. Replace it in Settings → Integrations.";
     case "connection_not_active": return "Your CJ connection isn’t active. Check it in Settings → Integrations.";
-    case "cj_unavailable": case "network": return "CJ couldn’t be reached.";
-    case "cj_unreadable": return "CJ answered in a format we couldn’t read.";
-    case "cj_rejected": return "CJ rejected the request.";
+    case "supplier_unavailable": case "network": return "CJ couldn’t be reached.";
+    case "supplier_unreadable": return "CJ answered in a format we couldn’t read.";
+    case "supplier_rejected": return "CJ rejected the request.";
     default: return "The change didn’t finish.";
   }
 }
 
 const WAIT_REASON: Record<string, string> = {
-  cj_unavailable: "CJ couldn’t be reached",
+  supplier_unavailable: "CJ couldn’t be reached",
   ip_limit: "CJ didn’t allow access from our server address",
   rate_limit: "CJ asked us to slow down",
   quota: "your CJ points had run out",
@@ -64,6 +64,6 @@ export function waitingText(reason: string | null | undefined, until: string | n
 
 /** Shown when the schedule was switched off by itself. */
 export function pausedText(code: string | null | undefined): string {
-  const why = code === "invalid_credentials" || code === "connection_not_active" || code === "cj_unavailable" || code === "network" ? ` ${alertsFailureText(code)}` : "";
+  const why = code === "invalid_credentials" || code === "connection_not_active" || code === "supplier_unavailable" || code === "network" ? ` ${alertsFailureText(code)}` : "";
   return `Scheduled updates were turned off after 5 runs failed in a row.${why} Choose a schedule to start again.`;
 }

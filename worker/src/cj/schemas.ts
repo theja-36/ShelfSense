@@ -5,6 +5,11 @@
  * test/fixtures/cj/; where they differ from CJ's docs, the comments below say what was seen.
  */
 import { z } from "zod";
+import type { CatalogRow, DetailInventory, DetailResult, DetailVariant, ListPage, Points } from "../suppliers/contract.js";
+import { ShapeError } from "../suppliers/errors.js";
+
+export type { CatalogRow, DetailInventory, DetailResult, DetailVariant, ListPage, ListQuery, Points, ProductDetail } from "../suppliers/contract.js";
+export { ShapeError };
 
 const num = z.union([z.number(), z.string()]).transform((v) => Number(v)).pipe(z.number().finite().nonnegative());
 const optStr = z.union([z.string(), z.number()]).nullish().transform((v) => (v == null ? undefined : String(v)));
@@ -36,8 +41,6 @@ export const TokenDataSchema = z.object({
   refreshTokenExpiryDate: optStr,
 }).loose();
 
-export interface Points { total: number; remaining: number; used: number }
-
 /** pointsInfo is on every response (including errors); read it from the top level or from `data`. */
 export function extractPoints(env: Envelope): Points | undefined {
   const fromData = env.data && typeof env.data === "object" ? (env.data as { pointsInfo?: unknown }).pointsInfo : undefined;
@@ -67,44 +70,6 @@ export function parseExpiry(v: string | undefined, nowMs = Date.now()): Date | u
 
 /** Points CJ charges per product/listV2 call (CJ docs, verified). */
 export const LIST_V2_POINTS = 50;
-
-export interface ListQuery {
-  page: number;
-  pageSize: number;
-  keyWord?: string | undefined;
-  categoryId?: string | undefined;
-  countryCode?: string | undefined;
-  minPrice?: number | undefined;
-  maxPrice?: number | undefined;
-  orderBy?: number | undefined;
-}
-
-/** One summary row in exactly the shape the database function discovery_commit_page expects. */
-export interface CatalogRow {
-  pid: string;
-  title: string;
-  sku?: string | undefined;
-  spu?: string | undefined;
-  categoryId?: string | undefined;
-  categoryPath?: string | undefined;
-  image?: string | undefined;
-  sellPriceMin?: number | undefined;
-  sellPriceMax?: number | undefined;
-  nowPrice?: number | undefined;
-  discountRate?: number | undefined;
-  supplier?: string | undefined;
-  listedCount?: number | undefined;
-  deliveryCycle?: string | undefined;
-  isVideo?: boolean | undefined;
-  cjStatus?: string | undefined;
-}
-
-export interface ListPage { rows: CatalogRow[]; rejected: number; total: number | undefined; points: Points | undefined }
-
-/** The call succeeded (and was charged) but the body is not a product list we understand. */
-export class ShapeError extends Error {
-  constructor(readonly points: Points | undefined, readonly detail: string) { super("unexpected list response"); this.name = "ShapeError"; }
-}
 
 const clean = (v: unknown, max: number): string | undefined => {
   if (typeof v !== "string" && typeof v !== "number") return undefined;
@@ -158,7 +123,7 @@ export function mapListV2(env: Envelope): ListPage {
       sellPriceMin: sell.length ? Math.min(...sell) : undefined, sellPriceMax: sell.length ? Math.max(...sell) : undefined,
       nowPrice: firstNumber(r.nowPrice), discountRate: rate !== undefined && rate <= 100 ? rate : undefined, supplier: clean(r.supplierName, 120),
       listedCount: (() => { const n = firstNumber(r.listedNum); return n === undefined ? undefined : Math.round(n); })(),
-      deliveryCycle: clean(r.deliveryCycle, 20), isVideo: asBool(r.isVideo), cjStatus: status,
+      deliveryCycle: clean(r.deliveryCycle, 20), isVideo: asBool(r.isVideo), status,
     });
   }
   return { rows, rejected, total: totalRaw === undefined ? undefined : Math.min(Math.round(totalRaw), 6000), points };
@@ -172,17 +137,6 @@ export const PRODUCT_QUERY_POINTS = 10;
 // SEEN (S9a): variants[].inventories and variants[].inventoryNum were null on every variant, so a real product is saved with no
 // stock. The inventories shape below comes from CJ's docs only. productImage is a JSON string; weights can be "500-1000";
 // the creation date is createrTime.
-export interface DetailInventory { country: string; total?: number | undefined; cj?: number | undefined; factory?: number | undefined }
-export interface DetailVariant {
-  vid: string; sku?: string | undefined; key?: string | undefined; sellPrice?: number | undefined; weightG?: number | undefined;
-  lengthMm?: number | undefined; widthMm?: number | undefined; heightMm?: number | undefined; inventories: DetailInventory[];
-}
-/** In exactly the shape the database function hydrate_commit_product expects. */
-export interface ProductDetail {
-  description?: string | undefined; weightG?: number | undefined; packageWeightG?: number | undefined; images: string[]; variants: DetailVariant[];
-}
-export interface DetailResult { detail: ProductDetail; rejected: number; points: Points | undefined }
-
 const MAX_VARIANTS_READ = 300;
 const MAX_INVENTORIES_READ = 60;
 
@@ -228,7 +182,7 @@ export function mapProductDetail(env: Envelope, wantPid: string): DetailResult {
       const i = invItem as Record<string, unknown>;
       const country = clean(i.countryCode ?? i.country, 8)?.toUpperCase();     // longer than 2 is invalid, never truncated into a valid code
       if (!country || !/^[A-Z]{2}$/.test(country)) continue;
-      inventories.push({ country, total: firstNumber(i.totalInventory), cj: firstNumber(i.cjInventory), factory: firstNumber(i.factoryInventory) });
+      inventories.push({ country, total: firstNumber(i.totalInventory), supplier: firstNumber(i.cjInventory), factory: firstNumber(i.factoryInventory) });
     }
     inventories.sort((a, b) => (a.country < b.country ? -1 : a.country > b.country ? 1 : 0));   // stable order keeps the content hash stable
     variants.push({

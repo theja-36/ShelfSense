@@ -58,7 +58,7 @@ test("a single product or page is not pluralised", () => {
 
 test("a queued run says what it is waiting for", () => {
   assert.match(jobLine({ status: "queued", error_code: "ip_limit" }, 0).detail, /server address/);
-  assert.match(jobLine({ status: "queued", error_code: "cj_unavailable" }, 0).detail, /couldn’t be reached/);
+  assert.match(jobLine({ status: "queued", error_code: "supplier_unavailable" }, 0).detail, /couldn’t be reached/);
   assert.match(jobLine({ status: "queued", error_code: "quota" }, 0).detail, /asked us to wait/);
   assert.match(jobLine({ status: "queued", error_code: "<x>" }, 0).detail, /pick this up/);
   assert.match(failureText("ip_limit"), /server address/);

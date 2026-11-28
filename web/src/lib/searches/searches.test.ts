@@ -47,7 +47,7 @@ test("the schedule line: off, next run, due, waiting for points, turned off", ()
   assert.match(scheduleLine({ ...base, next_run_at: "2026-11-26T09:00:00Z", skipped_at: "2026-11-26T09:00:05Z" }, 2, now).text, /^Due now/);
   // held back earlier today, but an outage has since moved the next run into the future: say when, not "points"
   assert.equal(scheduleLine({ ...base, skipped_at: "2026-11-27T09:00:05Z" }, 2, now).text, "Next run after 18:30 UTC.");
-  const off = scheduleLine({ every_hours: null, next_run_at: null, skipped_at: null, paused_reason: "cj_rejected" }, 2, now);
+  const off = scheduleLine({ every_hours: null, next_run_at: null, skipped_at: null, paused_reason: "supplier_rejected" }, 2, now);
   assert.equal(off.tone, "bad");
   assert.match(off.text, /5 runs failed in a row.*CJ rejected this search/);
 });
@@ -60,7 +60,7 @@ test("scheduled searches have their own label, history link and waiting notice",
   assert.equal(activityLabel("saved_search"), "Scheduled searches");
   assert.equal(hasHistory("saved_search"), true);
   const now = Date.parse("2026-11-27T10:00:00Z");
-  assert.match(waitingText("cj_unavailable", "2026-11-27T11:00:00Z", now, "Scheduled searches")!, /^Scheduled searches are waiting because CJ couldn’t be reached/);
+  assert.match(waitingText("supplier_unavailable", "2026-11-27T11:00:00Z", now, "Scheduled searches")!, /^Scheduled searches are waiting because CJ couldn’t be reached/);
 });
 
 test("database refusals become fixed sentences", () => {

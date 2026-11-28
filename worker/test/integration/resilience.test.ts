@@ -78,15 +78,15 @@ describe("a CJ outage during scheduled updates", () => {
   it("pauses them with a growing wait and leaves them switched on", async () => {
     const c = await activeConn("mockdetail503");
     await jobStatusIs(await enqueueAs(c, { maxPages: 1, pageSize: 20 }), "succeeded");
-    await callAs(c.userId, "catalog_track_set", [c.workspaceId, "{MOCK-0006,MOCK-0007}", true], ["uuid", "text::text[]", "boolean"]);
+    await callAs(c.userId, "catalog_track_set", [c.workspaceId, "cj", "{MOCK-0006,MOCK-0007}", true], ["uuid", "text", "text::text[]", "boolean"]);
     await callAs(c.userId, "connection_set_refresh", [c.connectionId, 24], ["uuid", "smallint"]);
     const waits = [30, 60];
     for (const [i, minutes] of waits.entries()) {
       const job = await waitFor(`scheduled run ${i + 1}`, async () => (await refreshJobs(c))[i]);
       await runToFailure(c, job.id as string);
-      expect(await jobById(job.id as string)).toMatchObject({ status: "failed", error_code: "cj_unavailable" });
+      expect(await jobById(job.id as string)).toMatchObject({ status: "failed", error_code: "supplier_unavailable" });
       const conn = (await connOf(c.connectionId))!;
-      expect(conn).toMatchObject({ status: "active", refresh_every_hours: 24, refresh_failures: 0, refresh_wait_count: i + 1, refresh_wait_reason: "cj_unavailable", refresh_paused_reason: null });
+      expect(conn).toMatchObject({ status: "active", refresh_every_hours: 24, refresh_failures: 0, refresh_wait_count: i + 1, refresh_wait_reason: "supplier_unavailable", refresh_paused_reason: null });
       const left = (new Date(conn.refresh_wait_until as string).getTime() - Date.now()) / 60_000;
       expect(left).toBeGreaterThan(minutes - 2);
       expect(left).toBeLessThanOrEqual(minutes);

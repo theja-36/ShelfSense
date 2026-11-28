@@ -1,5 +1,10 @@
 /**
  * Mock Anthropic API for local development and tests. NOT a real service: no real key is ever needed or sent anywhere.
+ *
+ * No real Anthropic call has ever been recorded, so nothing here is verified against the real API.
+ * @data documented: request and response shapes, error types and statuses, from Anthropic's API docs.
+ * @data invented: the written listings, token counts, and the failure markers below.
+ *
  * Two calls exist: GET /v1/models (the free key check) and POST /v1/messages (writing a listing, billed on the real API).
  * Behaviour is chosen by a marker inside the (fake) key,
  * e.g.  sk-ant-api03-mockrevoked-abc123 :

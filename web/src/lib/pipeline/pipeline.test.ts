@@ -12,7 +12,7 @@ import type { CjProduct, Settings } from "../types";
 
 const variant = (over: Record<string, unknown> = {}) => ({ vid: "V1", sku: "SKU-1", key: "Black", price: 4, weightG: 300, lengthMm: 100, widthMm: 80, heightMm: 40, stock: { US: 12, CN: 100 }, ...over });
 const row = (over: Record<string, unknown> = {}) => ({
-  cj_pid: "P1", sku: "SPU-1", title: "Desk Cable Organiser", category_path: "Consumer Electronics > Accessories", description_text: "A tidy desk. Free returns forever. Tracked shipping.",
+  provider: "cj", supplier_product_id: "P1", sku: "SPU-1", title: "Desk Cable Organiser", category_path: "Consumer Electronics > Accessories", description_text: "A tidy desk. Free returns forever. Tracked shipping.",
   weight_g: 320, package_weight_g: 400, image_urls: ["https://img.example/a.jpg", "http://insecure.example/b.jpg", "https://img.example/c.jpg"], supplier_name: "Acme", listed_count: 7,
   delivery_min: 5, delivery_max: 9, availability: "active", currency: "USD", hydrated_at: "2026-11-27T10:00:00Z",
   variants: [variant(), variant({ vid: "V2", sku: "SKU-2", key: "White", price: 6, weightG: 310, stock: { US: 3 } })],
@@ -36,7 +36,7 @@ test("a catalog row maps to what CJ sent, and nothing else", () => {
     assert.equal(invented in p, false, invented);
 });
 test("what is missing stays unknown", () => {
-  const p = catalogToProduct({ cj_pid: "P9", title: "Bare", availability: "active" })!;
+  const p = catalogToProduct({ provider: "cj", supplier_product_id: "P9", title: "Bare", availability: "active" })!;
   for (const k of ["cost", "costMax", "inventory", "weightKg", "dimensionsCm", "deliveryMin", "deliveryMax", "supplier", "listedCount"] as const) assert.equal(p[k], null, k);
   assert.deepEqual(p.images, []); assert.deepEqual(p.variants, []); assert.equal(p.category, "Other");
 });
@@ -50,9 +50,9 @@ test("a stock total is never a false zero", () => {
 });
 test("junk is dropped, not believed", () => {
   assert.equal(catalogToProduct(null), null);
-  assert.equal(catalogToProduct(row({ cj_pid: "../x" })), null);
+  assert.equal(catalogToProduct(row({ provider: "cj", supplier_product_id: "../x" })), null);
   assert.equal(catalogToProduct(row({ title: "  " })), null);
-  assert.equal(catalogToProducts([row(), 7, row({ cj_pid: null })]).length, 1);
+  assert.equal(catalogToProducts([row(), 7, row({ provider: "cj", supplier_product_id: null })]).length, 1);
   assert.equal(catalogToProducts({}).length, 0);
   const p = product({ availability: "who-knows", weight_g: -5, delivery_min: "5", delivery_max: NaN, variants: [variant({ price: -1, weightG: 0, stock: { US: -3, "x<y": 9 } }), "nope", variant({ vid: "bad id" })] });
   assert.equal(p.availability, "unavailable"); assert.equal(p.deliveryMin, null); assert.equal(p.deliveryMax, null);
@@ -73,7 +73,7 @@ test("no CJ product gets an overall score or is shortlisted", () => {
   assert.deepEqual(Object.keys(e.scores!), ["hook", "logistics"]);
 });
 test("unknown values warn; they neither pass silently nor reject", () => {
-  const p = catalogToProduct({ cj_pid: "P9", title: "Bare thing", availability: "active", image_urls: ["https://img.example/a.jpg"] })!;
+  const p = catalogToProduct({ provider: "cj", supplier_product_id: "P9", title: "Bare thing", availability: "active", image_urls: ["https://img.example/a.jpg"] })!;
   const e = evaluateCj(p, settings());
   assert.equal(e.stage, "review");
   for (const id of ["stock", "supplier", "shipping", "weight", "tracking", "price"]) assert.equal(e.rules.find((r) => r.id === id)?.severity, "warn", id);
@@ -145,7 +145,7 @@ test("listing copy makes no claim the platform has not verified", () => {
   assert.match(c.description, /\*\*Weight:\*\* 320 g/); assert.match(c.description, /\*\*Size:\*\* 10 × 8 × 4 cm/); assert.match(c.description, /\*\*Options:\*\* Black, White/);
   assert.doesNotMatch(c.description, /tidy desk/);                      // the supplier's description is not copied
   assert.equal("offers" in cjCopy(product(), DEFAULT_SETTINGS).jsonLd, false);
-  const bare = cjCopy(catalogToProduct({ cj_pid: "P9", title: "Bare thing", availability: "active" })!, settings());
+  const bare = cjCopy(catalogToProduct({ provider: "cj", supplier_product_id: "P9", title: "Bare thing", availability: "active" })!, settings());
   assert.equal(bare.description, "## Bare thing"); assert.deepEqual(bare.tags, []);
 });
 test("supplier text cannot become markup", () => {
@@ -193,10 +193,10 @@ test("the store file has real figures per variant and no invented ones", () => {
 });
 test("unknown stock is never written: the product goes in a file with no inventory columns", () => {
   const inventory = ["Variant Inventory Tracker", "Variant Inventory Qty", "Variant Inventory Policy", "Variant Fulfillment Service"];
-  const known = product({ cj_pid: "KNOWN-1" });
+  const known = product({ provider: "cj", supplier_product_id: "KNOWN-1" });
   // nothing reported; one variant not reported; 0 in one country and no figure for another
   for (const stock of [[{}, {}], [{ US: 5 }, { US: null }], [{ US: 5 }, { US: 0, CN: null }]]) {
-    const unsure = product({ cj_pid: "UNSURE-1", variants: stock.map((s, i) => variant({ vid: `V${i}`, sku: `ZZ-${i}`, stock: s })) });
+    const unsure = product({ provider: "cj", supplier_product_id: "UNSURE-1", variants: stock.map((s, i) => variant({ vid: `V${i}`, sku: `ZZ-${i}`, stock: s })) });
     const files = shopifyFiles([{ product: known }, { product: unsure }], settings(), []);
     assert.doesNotMatch(files.withStock, /ZZ-\d/);
     const rows = parseCsv(files.withoutStock);
@@ -224,7 +224,7 @@ test("formulas are neutralised, and names never collide", () => {
   const f = product({ title: "=HYPERLINK(\"http://x\")" });
   assert.equal(parseCsv(shopifyFiles([{ product: f }], settings(), []).withStock)[1].Title, "'=HYPERLINK(\"http://x\")");
   assert.deepEqual(optionLabels(product({ variants: [variant(), variant({ vid: "V2" }), variant({ vid: "V3", key: "black" })] })), ["Black", "Black (2)", "black (3)"]);
-  const handles = parseCsv(shopifyFiles([{ product: product({ cj_pid: "AAAA-0123456789" }) }, { product: product({ cj_pid: "BBBB-0123456789" }) }], settings(), []).withStock).slice(1).filter((r) => r.Title).map((r) => r.Handle);
+  const handles = parseCsv(shopifyFiles([{ product: product({ provider: "cj", supplier_product_id: "AAAA-0123456789" }) }, { product: product({ provider: "cj", supplier_product_id: "BBBB-0123456789" }) }], settings(), []).withStock).slice(1).filter((r) => r.Title).map((r) => r.Handle);
   assert.equal(new Set(handles).size, 2, handles.join());
 });
 

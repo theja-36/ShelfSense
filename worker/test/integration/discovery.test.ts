@@ -24,7 +24,7 @@ afterAll(async () => { await runner?.stop(); await mock?.close(); await cleanup(
 beforeEach(() => mock.reset());
 
 const conn = async (marker: string) => { const c = await activeConn(marker); keys.push(c.key); return c; };
-const rowsOf = (ws: string) => admin<Record<string, unknown>[]>`select * from public.catalog_products where workspace_id = ${ws} order by cj_pid`;
+const rowsOf = (ws: string) => admin<Record<string, unknown>[]>`select * from public.catalog_products where workspace_id = ${ws} order by supplier_product_id`;
 
 describe("discovery (real Postgres, real worker role, mock CJ)", () => {
   it("happy path: a keyword search fills the catalog, spends exactly the points it used, and every number adds up", async () => {
@@ -39,7 +39,7 @@ describe("discovery (real Postgres, real worker role, mock CJ)", () => {
     expect(items[0]).toMatchObject({ item_key: "page:1", status: "succeeded", points_used: 50, seen_count: 35, new_count: 35, changed_count: 0 });
     expect(await usageOf(c.workspaceId)).toMatchObject({ used: 50, reserved: 0 });
     expect(await ledgerBalanced(c.workspaceId)).toBe(true);
-    const [p28] = await admin<Record<string, unknown>[]>`select * from public.catalog_products where workspace_id = ${c.workspaceId} and cj_pid = 'MOCK-0028'`;
+    const [p28] = await admin<Record<string, unknown>[]>`select * from public.catalog_products where workspace_id = ${c.workspaceId} and supplier_product_id = 'MOCK-0028'`;
     expect(p28).toMatchObject({ title: "Watch model 0028", sku: "CJ-SKU-0028", sell_price_min: "2.00", sell_price_max: "4.00", delivery_cycle: null, delivery_min: null, delivery_max: null, category_path: "Home > Watches > Mock", detail_level: "summary", availability: "active", connection_id: c.connectionId });
     expect(p28!.main_image).toMatch(/^https:\/\//);
     const ev = await admin<{ kind: string }[]>`select kind from public.integration_events where job_id = ${jobId}`;
@@ -129,7 +129,7 @@ describe("discovery (real Postgres, real worker role, mock CJ)", () => {
     expect(await catalogCount(c.workspaceId)).toBe(20);                                                          // what was saved stays
     expect(await usageOf(c.workspaceId)).toMatchObject({ used: 50, reserved: 0 });
     const [event] = await admin<{ meta: { reason?: string } }[]>`select meta from public.integration_events where workspace_id = ${c.workspaceId} and kind = 'budget_blocked'`;
-    expect(event!.meta.reason).toBe("cj_reserve");
+    expect(event!.meta.reason).toBe("supplier_reserve");
     expect(await ledgerBalanced(c.workspaceId)).toBe(true);
   });
 
@@ -155,8 +155,8 @@ describe("discovery (real Postgres, real worker role, mock CJ)", () => {
   it("a transient CJ outage (HTTP 503) retries the whole run with backoff and finishes once CJ recovers", async () => {
     const c = await conn("mocklistflaky");
     const jobId = await enqueueAs(c, { keyWord: "", maxPages: 1, pageSize: 20 });
-    const first = await waitFor("first 503 handled", async () => { const j = await jobById(jobId); return j.status === "queued" && j.error_code === "cj_unavailable" ? j : null; });
-    expect(first).toMatchObject({ attempts: 1, error_code: "cj_unavailable" });
+    const first = await waitFor("first 503 handled", async () => { const j = await jobById(jobId); return j.status === "queued" && j.error_code === "supplier_unavailable" ? j : null; });
+    expect(first).toMatchObject({ attempts: 1, error_code: "supplier_unavailable" });
     expect(await usageOf(c.workspaceId)).toMatchObject({ used: 0, reserved: 0 });                                // failed calls cost nothing
     for (let i = 0; i < 2; i++) { await bumpNow(c.connectionId); await sleep(500); }
     const job = await jobStatusIs(jobId, "succeeded");
@@ -168,7 +168,7 @@ describe("discovery (real Postgres, real worker role, mock CJ)", () => {
   it("a request CJ rejects (HTTP 400) fails the run but the CONNECTION stays active", async () => {
     const c = await conn("mocklistbad400");
     const job = await jobStatusIs(await enqueueAs(c, { keyWord: "x", maxPages: 1 }), "failed");
-    expect(job.error_code).toBe("cj_rejected");
+    expect(job.error_code).toBe("supplier_rejected");
     expect((await connOf(c.connectionId))!.status).toBe("active");
     expect(await usageOf(c.workspaceId)).toMatchObject({ used: 0, reserved: 0 });                               // refunded: nothing was ever spent
     expect(await ledgerBalanced(c.workspaceId)).toBe(true);

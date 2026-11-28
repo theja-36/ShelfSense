@@ -9,8 +9,8 @@ insert into auth.users (id, instance_id, aud, role, email, encrypted_password, e
  ('c3000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000000','authenticated','authenticated','carol-p3@example.com','',now(),now(),now()),
  ('d4000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000000','authenticated','authenticated','dave-p3@example.com','',now(),now(),now());
 
-create role cj_worker_t1 nologin in role cj_worker;
-create role cj_worker_t2 nologin in role cj_worker;
+create role cj_worker_t1 nologin in role sync_worker;
+create role cj_worker_t2 nologin in role sync_worker;
 -- PG16+: a role's creator cannot SET ROLE to it unless explicitly granted
 grant cj_worker_t1 to current_user with set true;
 grant cj_worker_t2 to current_user with set true;

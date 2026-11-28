@@ -2,7 +2,9 @@ import { z } from "zod";
 import { registerSecret } from "../redact.js";
 import { CjError } from "./errors.js";
 import type { AuthResult, CjClient } from "./client.js";
-import type { Points } from "./schemas.js";
+import type { Points, SecretAccess } from "../suppliers/contract.js";
+
+export type { SecretAccess };
 
 const StoredTokens = z.object({
   accessToken: z.string().min(10),
@@ -11,13 +13,6 @@ const StoredTokens = z.object({
   refreshExpiresAt: z.string().optional(),
 });
 export type StoredTokens = z.infer<typeof StoredTokens>;
-
-/** What the token manager needs from the database, already bound to ONE running job (fenced). */
-export interface SecretAccess {
-  read(kind: "api_key" | "tokens"): Promise<string | null>;
-  storeTokens(json: string): Promise<void>;
-  storeWebhookKey(openId: string): Promise<void>;
-}
 
 export interface Ensured { accessToken: string; source: "cached" | "refreshed" | "issued"; accessExpiresAt?: Date | undefined; refreshExpiresAt?: Date | undefined; openId?: string | undefined; points?: Points | undefined }
 

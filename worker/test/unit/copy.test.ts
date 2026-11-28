@@ -75,7 +75,7 @@ describe("the writing job", () => {
     db.aiKey = db.aiKey ?? key(marker);
     const logs = captureLogger();
     const handler = makeWriteCopy({ db, anthropic: gateway({ ...("baseUrl" in over ? { baseUrl: over.baseUrl } : {}), ...(over.copyTimeoutMs ? { copyTimeoutMs: over.copyTimeoutMs } : {}) }) });
-    const outcome = await handler({ job: { ...JOB, kind: "ai_copy", params: { _provider: "anthropic", cj_pid: "P1" } }, signal: over.signal ?? go(), log: logs.log });
+    const outcome = await handler({ job: { ...JOB, kind: "ai_copy", params: { _provider: "anthropic", product_id: "P1", provider: "cj" } }, signal: over.signal ?? go(), log: logs.log });
     return { db, outcome, logs };
   };
   const finished = (db: FakeDb) => db.of("aiCopyFinish")[0]!.args[1] as CopyResult;

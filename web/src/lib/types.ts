@@ -146,8 +146,11 @@ export interface CjVariant {
 
 export interface CjProduct {
   provenance: "cj-live";
-  /** 'cj-<pid>': the key used for approvals */
+  /** '<provider>-<pid>': the key used for approvals and drafts */
   id: string;
+  /** which supplier it came from */
+  provider: string;
+  /** that supplier's own product id */
   pid: string;
   sku: string;
   title: string;

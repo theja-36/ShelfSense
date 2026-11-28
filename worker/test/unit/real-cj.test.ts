@@ -44,7 +44,7 @@ describe("product search", () => {
   it("reads rows, price ranges, totals and category names", () => {
     const page = mapListV2(envelope("search-with-category-names"));
     expect(page).toMatchObject({ rejected: 0, total: 5, points: { total: 50_000 } });
-    expect(page.rows[0]).toMatchObject({ pid: "2027654017032966146", sku: "CJSN2770563", categoryPath: "Home Improvement > Indoor Lighting > Night Lights", sellPriceMin: 19.5, sellPriceMax: 30.5, listedCount: 400, isVideo: true, cjStatus: "3" });
+    expect(page.rows[0]).toMatchObject({ pid: "2027654017032966146", sku: "CJSN2770563", categoryPath: "Home Improvement > Indoor Lighting > Night Lights", sellPriceMin: 19.5, sellPriceMax: 30.5, listedCount: 400, isVideo: true, status: "3" });
   });
   it("CJ sends no supplier name, delivery time or SPU, so none is invented", () => {
     for (const row of mapListV2(envelope("search-without-category-names")).rows) {

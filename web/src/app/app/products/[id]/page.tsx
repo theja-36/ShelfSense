@@ -10,6 +10,7 @@ import { ScoreBar, ScoreRing, ScorePill, StageBadge } from "@/components/score";
 import { ScoreRadar, Sparkline } from "@/components/charts";
 import { MediaStudio } from "@/components/media-studio";
 import { CjProductView } from "@/components/pipeline/cj-product-view";
+import { parseProductId } from "@/lib/suppliers/registry";
 import { EmptyState } from "@/components/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -51,7 +52,7 @@ export default function ProductPage() {
 
   if (!row) {
     // CJ products arrive with the workspace load: do not claim "not found" before it finished
-    if (!hydrated && id.startsWith("cj-")) return <p role="status" className="flex items-center gap-2 p-6 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading your CJ product…</p>;
+    if (!hydrated && parseProductId(id)) return <p role="status" className="flex items-center gap-2 p-6 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading your CJ product…</p>;
     return <EmptyState icon={<CircleAlert className="size-5" />} title="Product not found" body="The link is wrong, or the product was removed from the pipeline." action={<Link href="/app/products" className={buttonVariants({ variant: "outline" })}>Back to products</Link>} />;
   }
   return isCjRow(row) ? <CjProductView row={row} /> : <DemoProductView key={row.product.id} row={row} />;

@@ -18,7 +18,7 @@ beforeAll(async () => {
 afterAll(async () => { await runner?.stop(); await mock?.close(); await cleanup(); await admin.end({ timeout: 5 }); });
 
 const save = async (c: Conn, name: string, params: Record<string, unknown>, hours: number | null = 24) =>
-  (await callAs(c.userId, "saved_search_create", [c.workspaceId, name, JSON.stringify(params), hours], ["uuid", "text", "text::jsonb", "smallint"]))!.saved_search_create as string;
+  (await callAs(c.userId, "saved_search_create", [c.workspaceId, "cj", name, JSON.stringify(params), hours], ["uuid", "text", "text", "text::jsonb", "smallint"]))!.saved_search_create as string;
 const searchOf = async (id: string) => (await admin<Record<string, unknown>[]>`select * from public.saved_searches where id = ${id}`)[0]!;
 const runsOf = (searchId: string) => admin<Record<string, unknown>[]>`select * from public.sync_jobs where search_id = ${searchId} and kind = 'saved_search' order by created_at`;
 const runNumber = (searchId: string, n: number) => waitFor(`scheduled run ${n}`, async () => (await runsOf(searchId))[n - 1], 40_000);
@@ -79,13 +79,13 @@ describe("a scheduled search", () => {
     const s = await save(c, "Outage", { maxPages: 2, pageSize: 20 });
     const run = await runNumber(s, 1);
     await runToFailure(c, run.id as string);
-    expect(await jobById(run.id as string)).toMatchObject({ status: "failed", error_code: "cj_unavailable" });
+    expect(await jobById(run.id as string)).toMatchObject({ status: "failed", error_code: "supplier_unavailable" });
     const conn = (await connOf(c.connectionId))!;
-    expect(conn).toMatchObject({ status: "active", refresh_wait_count: 1, refresh_wait_reason: "cj_unavailable" });
+    expect(conn).toMatchObject({ status: "active", refresh_wait_count: 1, refresh_wait_reason: "supplier_unavailable" });
     const search = await searchOf(s);
     expect(search).toMatchObject({ every_hours: 24, failures: 0, paused_reason: null });
     expect(new Date(search.next_run_at as string).getTime()).toBe(new Date(conn.refresh_wait_until as string).getTime());
-    expect((await openFailures(c.workspaceId)).map((f) => `${f.item_key} ${f.code}`)).toEqual(["page:1 cj_unavailable", "page:2 cj_unavailable"]);
+    expect((await openFailures(c.workspaceId)).map((f) => `${f.item_key} ${f.code}`)).toEqual(["page:1 supplier_unavailable", "page:2 supplier_unavailable"]);
     await sleep(2500);
     expect(await runsOf(s)).toHaveLength(1);                                        // nothing new while waiting
 
@@ -102,9 +102,9 @@ describe("a scheduled search", () => {
     for (let n = 1; n <= 5; n++) {
       if (n > 1) await makeDue(s);
       const run = await runNumber(s, n);
-      expect(await jobStatusIs(run.id as string, "failed", "succeeded")).toMatchObject({ status: "failed", error_code: "cj_rejected" });
+      expect(await jobStatusIs(run.id as string, "failed", "succeeded")).toMatchObject({ status: "failed", error_code: "supplier_rejected" });
     }
-    expect(await searchOf(s)).toMatchObject({ every_hours: null, next_run_at: null, paused_reason: "cj_rejected" });
+    expect(await searchOf(s)).toMatchObject({ every_hours: null, next_run_at: null, paused_reason: "supplier_rejected" });
     await sleep(2500);
     expect(await runsOf(s)).toHaveLength(5);
 

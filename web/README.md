@@ -37,13 +37,16 @@ npm run db:stop
 Flow: `/login` (password, create account, email link) → `/onboarding` (workspace, market, scoring preset) → `/app`. `/demo` enters a no-account demo (cookie `arcatic-demo`). Team invites are links created in Settings → Team (emailing them arrives with Resend in Phase 5).
 No route spends a provider credential: `/api/ai/enrich` is template-only (it never reads a workspace’s Anthropic key), and the old server-side CJ route was removed.
 
+## Suppliers
+The screens read `src/lib/suppliers/registry.ts`; a test keeps it equal to the engine's adapters. CJ is the only supplier shipped. See `../docs/08-adding-a-supplier.md` and `../docs/09-data-model.md`.
+
 ## What is real vs. modelled
 
 | Real | Modelled / not yet built |
 |---|---|
 | Scoring engine (`src/lib/scoring.ts`), hard filters, profit model, break-even ROAS | Marketplace, ad and trend numbers in the demo catalog (`src/lib/seed.ts`) |
 | Persona / SEO / hook generation from templates via `src/app/api/ai/enrich` | Billing, background jobs, real data connectors (Phases 3–6 in `../docs`) |
-| Secret custody (Supabase Vault, node-bound decrypt, tests + leak experiment) — see `supabase/` | CJ sync worker, connect UI, catalog (Phase 3 S2–S5); real marketplace / ads / trends connectors |
+| Secret custody (Supabase Vault, node-bound decrypt, tests + leak experiment) — see `supabase/` | Real marketplace / ads / trends connectors |
 | Canvas Media Studio, Shopify CSV + JSON-LD export (CSV-injection safe) | Generative images / video |
 
 ## Map

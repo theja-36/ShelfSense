@@ -4,14 +4,20 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
 
+-- fixtures below are all CJ rows; the column has no default outside this rolled-back test
+alter table public.catalog_products alter column provider set default 'cj';
+alter table public.catalog_tracked alter column provider set default 'cj';
+alter table public.saved_searches alter column provider set default 'cj';
+
+
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at) values
  ('a1000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-000000000000','authenticated','authenticated','alice-ai@example.com','',now(),now(),now()),
  ('b2000000-0000-0000-0000-0000000000b2','00000000-0000-0000-0000-000000000000','authenticated','authenticated','bob-ai@example.com','',now(),now(),now()),
  ('c3000000-0000-0000-0000-0000000000c3','00000000-0000-0000-0000-000000000000','authenticated','authenticated','carol-ai@example.com','',now(),now(),now()),
  ('d4000000-0000-0000-0000-0000000000d4','00000000-0000-0000-0000-000000000000','authenticated','authenticated','dave-ai@example.com','',now(),now(),now());
 
-create role cj_worker_ai1 nologin in role cj_worker;
-create role cj_worker_ai2 nologin in role cj_worker;
+create role cj_worker_ai1 nologin in role sync_worker;
+create role cj_worker_ai2 nologin in role sync_worker;
 grant cj_worker_ai1, cj_worker_ai2 to current_user with set true;
 grant usage on schema extensions to cj_worker_ai1, cj_worker_ai2;
 alter role cj_worker_ai1 set search_path = public, extensions;
@@ -84,7 +90,7 @@ select pg_temp.as_admin();
 update public.sync_jobs set run_after = now() - interval '2 hours' where connection_id = pg_temp.id('cj');
 select pg_temp.take('cj');
 select is((select conn from claims where k = 'cj'), pg_temp.id('cj'), 'the CJ check is claimed first');
-select is((select params from claims where k = 'cj'), '{}'::jsonb, 'a CJ job carries no provider marker');
+select is((select params from claims where k = 'cj'), '{"_provider": "cj"}'::jsonb, 'a job says which provider it is for');
 select is(pg_temp.slots(), 1, 'the CJ connection takes the only slot');
 
 select pg_temp.alice();
@@ -130,7 +136,7 @@ update public.connection_private set worker_node_id = null where connection_id =
 select ok(not has_function_privilege('authenticated', 'public.ai_read_key(uuid,uuid)', 'EXECUTE')
       and not has_function_privilege('anon', 'public.ai_read_key(uuid,uuid)', 'EXECUTE')
       and not has_function_privilege('service_role', 'public.ai_read_key(uuid,uuid)', 'EXECUTE'), 'no web role can run the key reader');
-select ok(has_function_privilege('cj_worker', 'public.ai_read_key(uuid,uuid)', 'EXECUTE'), 'the engine role can');
+select ok(has_function_privilege('sync_worker', 'public.ai_read_key(uuid,uuid)', 'EXECUTE'), 'the engine role can');
 select is((select count(*)::int from public.integration_events where connection_id = pg_temp.id('ai') and kind = 'secret_read' and visibility = 'admin'), 1, 'the one successful read is on record, for admins');
 
 -- a job of another kind on the same connection cannot read the key
@@ -158,9 +164,9 @@ select is((select count(*)::int from vault.decrypted_secrets where decrypted_sec
 select is((select status || ',' || key_hint from public.connections where id = pg_temp.id('ai')), 'verifying,••••9999', 'and the new one is being checked');
 
 -- ── disconnecting Anthropic leaves CJ alone ──
-insert into public.catalog_products (workspace_id, connection_id, cj_pid, title, raw_hash)
+insert into public.catalog_products (workspace_id, connection_id, supplier_product_id, title, raw_hash)
   select pg_temp.id('w1'), pg_temp.id('cj'), p, 'Thing ' || p, encode(sha256(convert_to(p, 'UTF8')), 'hex') from unnest(array['AI-P1','AI-P2']) p;
-insert into public.catalog_tracked (workspace_id, cj_pid, active, subscribed, subscribed_at) values
+insert into public.catalog_tracked (workspace_id, supplier_product_id, active, subscribed, subscribed_at) values
   (pg_temp.id('w1'), 'AI-P1', true, true, now()), (pg_temp.id('w1'), 'AI-P2', false, true, now());
 insert into public.saved_searches (workspace_id, name, params, every_hours, next_run_at) values (pg_temp.id('w1'), 'Lamps', '{"maxPages":1}', 24, now() + interval '1 day');
 select pg_temp.take('ai-2');

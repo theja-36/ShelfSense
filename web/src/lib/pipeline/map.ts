@@ -1,3 +1,4 @@
+import { productIdFor } from "../suppliers/registry";
 import type { Category, CategoryOrOther, CjProduct, CjVariant } from "../types";
 
 /**
@@ -15,8 +16,7 @@ const sum = (xs: (number | null)[]): number | null => { const k = xs.filter((x):
 /** A total of 0 is only a total when every part reported: otherwise "0 in stock" could hide an unreported part. */
 const stockTotal = (xs: (number | null)[]): number | null => { const n = sum(xs); return n === 0 && xs.includes(null) ? null : n; };
 const PID = /^[A-Za-z0-9_-]{1,64}$/;
-
-export const productIdFor = (pid: string) => `cj-${pid}`;
+const PROVIDER = /^[a-z][a-z0-9_]{1,19}$/;
 
 // First match wins, so the narrower ideas come first. Anything else is honestly "Other".
 const CATEGORY_RULES: [RegExp, CategoryOrOther][] = [
@@ -59,8 +59,8 @@ function variantFrom(v: unknown): (CjVariant & { stockByCountry: Record<string, 
 /** One row of `pipeline_products`. Returns null for a row that cannot be a product (it is then left out, never guessed at). */
 export function catalogToProduct(row: unknown): CjProduct | null {
   if (!isObj(row)) return null;
-  const pid = str(row.cj_pid), title = str(row.title);
-  if (!PID.test(pid) || !title) return null;
+  const provider = str(row.provider), pid = str(row.supplier_product_id), title = str(row.title);
+  if (!PROVIDER.test(provider) || !PID.test(pid) || !title) return null;
   const variants = (Array.isArray(row.variants) ? row.variants : []).map(variantFrom).filter((v) => v !== null);
   const stockByCountry: Record<string, number | null> = {};
   for (const cc of new Set(variants.flatMap((v) => Object.keys(v.stockByCountry)))) stockByCountry[cc] = stockTotal(variants.filter((v) => cc in v.stockByCountry).map((v) => v.stockByCountry[cc]));
@@ -72,7 +72,8 @@ export function catalogToProduct(row: unknown): CjProduct | null {
   const availability = str(row.availability);
   return {
     provenance: "cj-live",
-    id: productIdFor(pid),
+    id: productIdFor(provider, pid),
+    provider,
     pid,
     sku: str(row.sku) || pid,
     title,

@@ -12,6 +12,7 @@ import { waitingText } from "@/lib/updates/updates";
 import { budgetPct, itemLabel, itemText, jobLine, LIVE_JOB, type RunKind } from "@/lib/sync/sync";
 import { BudgetBanner } from "@/components/budget/budget-banner";
 import type { BudgetStatus } from "@/lib/budget/budget";
+import { DEFAULT_SUPPLIER } from "@/lib/suppliers/registry";
 import { createClient } from "@/lib/supabase/server";
 import { getSession } from "@/lib/workspace";
 
@@ -23,7 +24,7 @@ const TONE: Record<string, string> = { live: "var(--score-good)", good: "var(--s
 
 interface JobRow { id: string; kind: string; status: string; cancel_requested: boolean; error_code: string | null; title: string | null; pages_planned: number | null; points_used: number; created_at: string; started_at: string | null; finished_at: string | null }
 interface ItemRow { job_id: string; item_key: string; status: string; last_error_code: string | null; attempts: number; seen_count: number; new_count: number }
-interface CatalogRow { cj_pid: string; title: string; category_path: string | null; sell_price_min: number | null; sell_price_max: number | null; currency: string; supplier_name: string | null; list_synced_at: string }
+interface CatalogRow { supplier_product_id: string; title: string; category_path: string | null; sell_price_min: number | null; sell_price_max: number | null; currency: string; supplier_name: string | null; list_synced_at: string }
 
 // refresh and webhook_refresh re-read products exactly like a hydrate run, so they are counted and labelled the same way
 const kindOf = (j: JobRow): RunKind => (j.kind === "discovery" || j.kind === "saved_search" ? "discovery" : "hydrate");
@@ -55,18 +56,19 @@ export default async function SyncPage({ searchParams }: { searchParams: Promise
 
   const supabase = await createClient();
   const ws = session.workspace.id;
+  const supplier = DEFAULT_SUPPLIER;
   const canRun = session.role !== "viewer";
   const [conn, nodes, budget, jobsRes, catCount, preview, trackedCount, subscribedCount, alertJob, searchesRes, failedRes] = await Promise.all([
-    supabase.from("connections").select("id, status, label, webhook_state, refresh_every_hours, refresh_paused_reason, refresh_wait_until, refresh_wait_reason").eq("workspace_id", ws).eq("provider", "cj").neq("status", "disconnected").limit(1).maybeSingle(),
+    supabase.from("connections").select("id, status, label, webhook_state, refresh_every_hours, refresh_paused_reason, refresh_wait_until, refresh_wait_reason").eq("workspace_id", ws).eq("provider", supplier.key).neq("status", "disconnected").limit(1).maybeSingle(),
     supabase.from("worker_nodes").select("status, last_seen_at"),
-    supabase.rpc("budget_status", { p_workspace: ws }),
+    supabase.rpc("budget_status", { p_workspace: ws, p_provider: supplier.key }),
     supabase.from("sync_jobs").select("id, kind, status, cancel_requested, error_code, title, pages_planned, points_used, created_at, started_at, finished_at").eq("workspace_id", ws).in("kind", ["discovery", "saved_search", "hydrate", "refresh", "webhook_refresh"]).order("created_at", { ascending: false }).limit(20),
-    supabase.from("catalog_products").select("id", { count: "exact", head: true }).eq("workspace_id", ws),
-    supabase.from("catalog_products").select("cj_pid, title, category_path, sell_price_min, sell_price_max, currency, supplier_name, list_synced_at").eq("workspace_id", ws).order("list_synced_at", { ascending: false }).order("cj_pid").limit(25),
-    supabase.from("catalog_tracked").select("cj_pid", { count: "exact", head: true }).eq("workspace_id", ws).eq("active", true),
-    supabase.from("catalog_tracked").select("cj_pid", { count: "exact", head: true }).eq("workspace_id", ws).eq("active", true).eq("subscribed", true),
+    supabase.from("catalog_products").select("id", { count: "exact", head: true }).eq("workspace_id", ws).eq("provider", supplier.key),
+    supabase.from("catalog_products").select("supplier_product_id, title, category_path, sell_price_min, sell_price_max, currency, supplier_name, list_synced_at").eq("workspace_id", ws).eq("provider", supplier.key).order("list_synced_at", { ascending: false }).order("supplier_product_id").limit(25),
+    supabase.from("catalog_tracked").select("supplier_product_id", { count: "exact", head: true }).eq("workspace_id", ws).eq("provider", supplier.key).eq("active", true),
+    supabase.from("catalog_tracked").select("supplier_product_id", { count: "exact", head: true }).eq("workspace_id", ws).eq("provider", supplier.key).eq("active", true).eq("subscribed", true),
     supabase.from("sync_jobs").select("status, error_code").eq("workspace_id", ws).eq("kind", "webhook_sync").order("created_at", { ascending: false }).limit(1).maybeSingle(),
-    supabase.from("saved_searches").select("id, name, params, every_hours, next_run_at, skipped_at, paused_reason").eq("workspace_id", ws).order("created_at").order("name"),
+    supabase.from("saved_searches").select("id, name, params, every_hours, next_run_at, skipped_at, paused_reason").eq("workspace_id", ws).eq("provider", supplier.key).order("created_at").order("name"),
     supabase.rpc("failed_items", { p_workspace: ws }),
   ]);
   const jobs = (jobsRes.data ?? []) as JobRow[];
@@ -231,7 +233,7 @@ export default async function SyncPage({ searchParams }: { searchParams: Promise
                   <thead className="text-left text-xs text-muted-foreground"><tr><th className="px-5 py-2 font-medium">Product</th><th className="px-3 py-2 font-medium">Category</th><th className="px-3 py-2 font-medium">Price</th><th className="px-5 py-2 font-medium">Supplier</th></tr></thead>
                   <tbody className="divide-y">
                     {products.map((p) => (
-                      <tr key={p.cj_pid}>
+                      <tr key={p.supplier_product_id}>
                         <td className="max-w-[22rem] truncate px-5 py-2" title={p.title}>{p.title}</td>
                         <td className="max-w-[14rem] truncate px-3 py-2 text-muted-foreground">{p.category_path ?? "—"}</td>
                         <td className="tabular whitespace-nowrap px-3 py-2">{price(p)}</td>

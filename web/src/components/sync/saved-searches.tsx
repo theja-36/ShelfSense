@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { deleteSearch, runSearch, setSearchSchedule } from "@/app/app/sync/actions";
 import type { ActionState } from "@/lib/integrations/lifecycle";
 import { SEARCH_HOURS, SEARCH_LABEL, searchPointsPerDay } from "@/lib/searches/searches";
+import { POINTS_PER_PAGE } from "@/lib/sync/sync";
 
 const IDLE: ActionState = { ok: false };
 const NATIVE_SELECT = "h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
@@ -57,7 +58,7 @@ export function SavedSearchRow({ search: s, canManage, runBlocked }: { search: S
         ) : <span className="text-xs text-muted-foreground">{s.everyHours ? SEARCH_LABEL[s.everyHours as keyof typeof SEARCH_LABEL] : "Not scheduled"}</span>}
         <form action={run}>
           <input type="hidden" name="searchId" value={s.id} />
-          <Button type="submit" size="sm" disabled={starting || !!runBlocked} title={runBlocked ?? `Uses up to ${s.pages * 50} CJ points`} aria-label={`Run ${s.name} now`}>{starting ? <Loader2 className="animate-spin" /> : <Play />} Run now</Button>
+          <Button type="submit" size="sm" disabled={starting || !!runBlocked} title={runBlocked ?? `Uses up to ${s.pages * POINTS_PER_PAGE} CJ points`} aria-label={`Run ${s.name} now`}>{starting ? <Loader2 className="animate-spin" /> : <Play />} Run now</Button>
         </form>
         {canManage && <DeleteSearch id={s.id} name={s.name} />}
       </div>

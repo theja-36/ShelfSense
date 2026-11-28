@@ -39,7 +39,7 @@ s, b = call("/auth/v1/signup", {"email": os.environ["EMAIL"], "password": os.env
 tok = json.loads(b).get("access_token")
 if not tok: print("signup failed", s, b[:200]); sys.exit(3)
 s, ws = call("/rest/v1/rpc/create_workspace", {"p_name": "leak-check"}, tok); ws = json.loads(ws)
-s, cid = call("/rest/v1/rpc/connection_create", {"p_workspace": ws, "p_provider": "cj", "p_label": "leak", "p_cj_level": 1}, tok); cid = json.loads(cid)
+s, cid = call("/rest/v1/rpc/connection_create", {"p_workspace": ws, "p_provider": "cj", "p_label": "leak", "p_account_level": 1}, tok); cid = json.loads(cid)
 res = {}
 res["store_ok"] = call("/rest/v1/rpc/connection_store_secret", {"p_connection": cid, "p_secret": os.environ["OKCANARY"]}, tok)[0]
 res["store_bad_whitespace"] = call("/rest/v1/rpc/connection_store_secret", {"p_connection": cid, "p_secret": os.environ["BADCANARY"]}, tok)
@@ -49,7 +49,7 @@ res["select_secrets"] = call("/rest/v1/rpc/connection_read_secret", {"p_connecti
 body = {"ok": res["store_ok"], "bad_status": res["store_bad_whitespace"][0], "bad_response_has_secret": os.environ["BADCANARY"].split("@")[2][:12] in res["store_bad_whitespace"][1],
         "short_status": res["store_bad_short"][0], "short_response_has_secret": os.environ["SHORTCANARY"] in res["store_bad_short"][1], "read_status": res["select_secrets"]}
 E = os.environ
-ai_s, ai = call("/rest/v1/rpc/connection_connect", {"p_workspace": ws, "p_provider": "anthropic", "p_label": "leak ai", "p_cj_level": 1, "p_secret": E["AICANARY"]}, tok)
+ai_s, ai = call("/rest/v1/rpc/connection_connect", {"p_workspace": ws, "p_provider": "anthropic", "p_label": "leak ai", "p_account_level": 1, "p_secret": E["AICANARY"]}, tok)
 ai = json.loads(ai)
 wrong_cj = call("/rest/v1/rpc/connection_store_secret", {"p_connection": cid, "p_secret": E["AIWRONG"]}, tok)
 wrong_ai = call("/rest/v1/rpc/connection_store_secret", {"p_connection": ai, "p_secret": E["CJWRONG"]}, tok)

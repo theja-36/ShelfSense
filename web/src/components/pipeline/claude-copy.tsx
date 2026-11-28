@@ -12,18 +12,19 @@ import { ESTIMATE_TEXT, FLAG_TEXT, askBlocker, countedMicro, dollars, isOpen, pa
 import { reloadDrafts } from "@/lib/cloud-sync";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { useStore } from "@/lib/store";
+import { productIdFor } from "@/lib/suppliers/registry";
 
 const POLL_MS = 2500;
 
 /** Ask Claude for a listing draft, read it, and decide whether exports use it. Cloud workspaces only. */
-export function ClaudeCopy({ pid }: { pid: string }) {
+export function ClaudeCopy({ provider, pid }: { provider: string; pid: string }) {
   const session = useWorkspace();
   if (session.mode !== "cloud") return null;
-  return <Panel key={`${session.workspaceId}:${pid}`} pid={pid} workspaceId={session.workspaceId} canWrite={session.role !== "viewer"} />;
+  return <Panel key={`${session.workspaceId}:${productIdFor(provider, pid)}`} provider={provider} pid={pid} workspaceId={session.workspaceId} canWrite={session.role !== "viewer"} />;
 }
 
-function Panel({ pid, workspaceId, canWrite }: { pid: string; workspaceId: string; canWrite: boolean }) {
-  const draft = useStore((s) => s.aiDrafts[pid]);
+function Panel({ provider, pid, workspaceId, canWrite }: { provider: string; pid: string; workspaceId: string; canWrite: boolean }) {
+  const draft = useStore((s) => s.aiDrafts[productIdFor(provider, pid)]);
   const [usage, setUsage] = useState<AiUsage | null>(null);
   const [last, setLast] = useState<AiRequestRow | null>(null);
   const [failed, setFailed] = useState(false);
@@ -34,14 +35,14 @@ function Panel({ pid, workspaceId, canWrite }: { pid: string; workspaceId: strin
     const db = supabaseBrowser();
     const [u, r] = await Promise.all([
       db.rpc("ai_usage", { p_workspace: workspaceId }),
-      db.from("ai_requests").select("id, cj_pid, status, outcome, charged_micro, reserved_micro, input_tokens, output_tokens, created_at")
-        .eq("workspace_id", workspaceId).eq("cj_pid", pid).order("created_at", { ascending: false }).limit(1),
+      db.from("ai_requests").select("id, provider, supplier_product_id, status, outcome, charged_micro, reserved_micro, input_tokens, output_tokens, created_at")
+        .eq("workspace_id", workspaceId).eq("provider", provider).eq("supplier_product_id", pid).order("created_at", { ascending: false }).limit(1),
       reloadDrafts(workspaceId),
     ]);
     const parsed = parseUsage(u.data);
     if (u.error || r.error || !parsed) throw new Error("load failed");
     return { usage: parsed, last: (r.data[0] ?? null) as AiRequestRow | null };
-  }, [workspaceId, pid]);
+  }, [workspaceId, provider, pid]);
 
   useEffect(() => {
     let gone = false;
@@ -56,13 +57,13 @@ function Panel({ pid, workspaceId, canWrite }: { pid: string; workspaceId: strin
 
   const refresh = () => setTick((n) => n + 1);
   const ask = () => start(async () => {
-    const r = await askForCopy(pid).catch(() => ({ ok: false, message: "The request did not go through. Please try again." }));
+    const r = await askForCopy(provider, pid).catch(() => ({ ok: false, message: "The request did not go through. Please try again." }));
     if (!r.ok) toast.error(r.message ?? "That did not work.");
     refresh();
   });
   const use = (on: boolean) => start(async () => {
     if (!draft) return;
-    const r = await setDraftUse(pid, draft.requestId, on).catch(() => ({ ok: false, message: "The change did not go through. Please try again." }));
+    const r = await setDraftUse(provider, pid, draft.requestId, on).catch(() => ({ ok: false, message: "The change did not go through. Please try again." }));
     if (r.ok) toast.success(on ? "Exports will use this draft." : "Exports will use the factual copy."); else toast.error(r.message ?? "That did not work.");
     refresh();
   });

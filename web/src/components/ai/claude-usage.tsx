@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { LimitForm } from "@/components/ai/limit-form";
 import { countedMicro, dollars, isOpen, parseUsage, requestText, spendLevel, type AiRequestRow } from "@/lib/ai/copy";
-import { productIdFor } from "@/lib/pipeline/map";
+import { productIdFor } from "@/lib/suppliers/registry";
 import { createClient } from "@/lib/supabase/server";
 
 const SHOWN = 20;
@@ -12,7 +12,7 @@ export async function ClaudeUsage({ workspaceId, canManage }: { workspaceId: str
   const supabase = await createClient();
   const [usageRes, requestsRes] = await Promise.all([
     supabase.rpc("ai_usage", { p_workspace: workspaceId }),
-    supabase.from("ai_requests").select("id, cj_pid, status, outcome, charged_micro, reserved_micro, input_tokens, output_tokens, created_at").eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(SHOWN),
+    supabase.from("ai_requests").select("id, provider, supplier_product_id, status, outcome, charged_micro, reserved_micro, input_tokens, output_tokens, created_at").eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(SHOWN),
   ]);
   const u = parseUsage(usageRes.data);
   const heading = <h2 id="claude-usage-h" className="text-base font-semibold">Claude <span className="text-xs font-normal text-muted-foreground">(your own Anthropic key)</span></h2>;
@@ -21,9 +21,9 @@ export async function ClaudeUsage({ workspaceId, canManage }: { workspaceId: str
   }
   const rows = (requestsRes.data ?? []) as AiRequestRow[];
   const titles = rows.length
-    ? await supabase.from("catalog_products").select("cj_pid, title").eq("workspace_id", workspaceId).in("cj_pid", [...new Set(rows.map((r) => r.cj_pid))])
+    ? await supabase.from("catalog_products").select("provider, supplier_product_id, title").eq("workspace_id", workspaceId).in("supplier_product_id", [...new Set(rows.map((r) => r.supplier_product_id))])
     : null;
-  const title = new Map((titles?.data ?? []).map((t) => [t.cj_pid, t.title]));
+  const title = new Map((titles?.data ?? []).map((t) => [productIdFor(t.provider, t.supplier_product_id), t.title]));
   const { pct, level } = spendLevel(u);
   const resets = u.resetsAt.slice(0, 10);
 
@@ -63,7 +63,7 @@ export async function ClaudeUsage({ workspaceId, canManage }: { workspaceId: str
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td className="tabular whitespace-nowrap px-5 py-2 text-muted-foreground">{when(r.created_at)}</td>
-                  <td className="min-w-40 px-3 py-2"><Link href={`/app/products/${encodeURIComponent(productIdFor(r.cj_pid))}`} className="text-primary hover:underline">{title.get(r.cj_pid) ?? r.cj_pid}</Link></td>
+                  <td className="min-w-40 px-3 py-2"><Link href={`/app/products/${encodeURIComponent(productIdFor(r.provider, r.supplier_product_id))}`} className="text-primary hover:underline">{title.get(productIdFor(r.provider, r.supplier_product_id)) ?? r.supplier_product_id}</Link></td>
                   <td className="min-w-48 px-3 py-2 text-muted-foreground">{requestText(r)}</td>
                   <td className="tabular whitespace-nowrap px-3 py-2 text-right text-muted-foreground">{r.input_tokens === null ? "—" : `${r.input_tokens} / ${r.output_tokens}`}</td>
                   <td className="tabular whitespace-nowrap px-5 py-2 text-right">{r.status === "unknown" || isOpen(r.status) ? "up to " : ""}{dollars(countedMicro(r))}</td>

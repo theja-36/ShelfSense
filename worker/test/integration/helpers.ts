@@ -34,7 +34,7 @@ export async function createNode(label: string, capacity = 50): Promise<NodeRole
   const role = `cj_worker_it_${label}`;
   const pw = randomBytes(18).toString("base64url");
   await admin.unsafe(`do $$ begin
-    if not exists (select 1 from pg_roles where rolname = '${role}') then create role ${role} login password '${pw}' in role cj_worker;
+    if not exists (select 1 from pg_roles where rolname = '${role}') then create role ${role} login password '${pw}' in role sync_worker;
     else alter role ${role} login password '${pw}'; end if; end $$`);
   await admin`delete from public.worker_nodes where label = ${"it-" + label}`;
   await admin`insert into public.worker_nodes (label, db_role, capacity_accounts) values (${"it-" + label}, ${role}, ${capacity})`;
@@ -145,12 +145,12 @@ export const listCalls = (mock: { stats(): { calls: { path: string }[] } }) => m
 /** enqueue_hydrate as the signed-in user (ids are safe [A-Za-z0-9_-] strings, so a literal array text is fine). */
 export const hydrateAs = async (c: Conn, pids: string[]) =>
   (await callAs(c.userId, "enqueue_hydrate", [c.connectionId, "{" + pids.join(",") + "}"], ["uuid", "text::text[]"]))!.enqueue_hydrate as string;
-export const selectAs = (c: Conn, pid: string, on = true) => callAs(c.userId, "catalog_selection_set", [c.workspaceId, pid, on], ["uuid", "text", "boolean"]);
-export const productOf = async (ws: string, pid: string) => (await admin<Record<string, unknown>[]>`select * from public.catalog_products where workspace_id = ${ws} and cj_pid = ${pid}`)[0];
-export const variantsOf = (ws: string, pid: string) => admin<Record<string, unknown>[]>`select * from public.catalog_variants where workspace_id = ${ws} and cj_pid = ${pid} order by cj_vid`;
+export const selectAs = (c: Conn, pid: string, on = true) => callAs(c.userId, "catalog_selection_set", [c.workspaceId, "cj", pid, on], ["uuid", "text", "text", "boolean"]);
+export const productOf = async (ws: string, pid: string) => (await admin<Record<string, unknown>[]>`select * from public.catalog_products where workspace_id = ${ws} and supplier_product_id = ${pid}`)[0];
+export const variantsOf = (ws: string, pid: string) => admin<Record<string, unknown>[]>`select * from public.catalog_variants where workspace_id = ${ws} and supplier_product_id = ${pid} order by supplier_variant_id`;
 export const inventoryOf = (ws: string, pid: string) => admin<Record<string, unknown>[]>`
-  select i.* from public.catalog_inventory i join public.catalog_variants v on v.workspace_id = i.workspace_id and v.cj_vid = i.cj_vid
-   where v.workspace_id = ${ws} and v.cj_pid = ${pid} order by i.cj_vid, i.country_code`;
+  select i.* from public.catalog_inventory i join public.catalog_variants v on v.workspace_id = i.workspace_id and v.supplier_variant_id = i.supplier_variant_id
+   where v.workspace_id = ${ws} and v.supplier_product_id = ${pid} order by i.supplier_variant_id, i.country_code`;
 export const variantCount = async (ws: string) => Number((await admin<{ n: string }[]>`select count(*)::text n from public.catalog_variants where workspace_id = ${ws}`)[0]!.n);
 export const inventoryCount = async (ws: string) => Number((await admin<{ n: string }[]>`select count(*)::text n from public.catalog_inventory where workspace_id = ${ws}`)[0]!.n);
 

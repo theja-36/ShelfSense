@@ -25,37 +25,43 @@ export type Database = {
           Tables: {
             "ai_drafts": {
                   Row: {
-                    "accepted_at": string | null,"accepted_by": string | null,"cj_pid": string,"content": NonNullable<Json>,"created_at": string,"facts_hash": string,"flags": NonNullable<Json>,"in_exports": boolean,"model": string,"request_id": string,"workspace_id": string
+                    "accepted_at": string | null,"accepted_by": string | null,"content": NonNullable<Json>,"created_at": string,"facts_hash": string,"flags": NonNullable<Json>,"in_exports": boolean,"model": string,"provider": string,"request_id": string,"supplier_product_id": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "accepted_at"?: string | null,"accepted_by"?: string | null,"cj_pid": string,"content": NonNullable<Json>,"created_at"?: string,"facts_hash": string,"flags": NonNullable<Json>,"in_exports"?: boolean,"model": string,"request_id": string,"workspace_id": string
+                    "accepted_at"?: string | null,"accepted_by"?: string | null,"content": NonNullable<Json>,"created_at"?: string,"facts_hash": string,"flags": NonNullable<Json>,"in_exports"?: boolean,"model": string,"provider": string,"request_id": string,"supplier_product_id": string,"workspace_id": string
                   }
                   Update: {
-                    "accepted_at"?: string | null,"accepted_by"?: string | null,"cj_pid"?: string,"content"?: NonNullable<Json>,"created_at"?: string,"facts_hash"?: string,"flags"?: NonNullable<Json>,"in_exports"?: boolean,"model"?: string,"request_id"?: string,"workspace_id"?: string
+                    "accepted_at"?: string | null,"accepted_by"?: string | null,"content"?: NonNullable<Json>,"created_at"?: string,"facts_hash"?: string,"flags"?: NonNullable<Json>,"in_exports"?: boolean,"model"?: string,"provider"?: string,"request_id"?: string,"supplier_product_id"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "ai_drafts_workspace_id_cj_pid_fkey"
-      columns: ["workspace_id","cj_pid"]
-isOneToOne: true
+      foreignKeyName: "ai_drafts_product_fkey"
+      columns: ["workspace_id","provider","supplier_product_id"]
+isOneToOne: false
       referencedRelation: "catalog_products"
-      referencedColumns: ["workspace_id","cj_pid"]
+      referencedColumns: ["workspace_id","provider","supplier_product_id"]
     }
                   ]
                 },"ai_requests": {
                   Row: {
-                    "charged_micro": number,"cj_pid": string,"connection_id": string,"created_at": string,"facts_hash": string | null,"finished_at": string | null,"id": string,"input_tokens": number | null,"job_id": string | null,"model": string | null,"outcome": string | null,"output_tokens": number | null,"requested_by": string | null,"reserved_micro": number,"sent_at": string | null,"status": string,"workspace_id": string
+                    "charged_micro": number,"connection_id": string,"created_at": string,"facts_hash": string | null,"finished_at": string | null,"id": string,"input_tokens": number | null,"job_id": string | null,"model": string | null,"outcome": string | null,"output_tokens": number | null,"provider": string,"requested_by": string | null,"reserved_micro": number,"sent_at": string | null,"status": string,"supplier_product_id": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "charged_micro"?: number,"cj_pid": string,"connection_id": string,"created_at"?: string,"facts_hash"?: string | null,"finished_at"?: string | null,"id"?: string,"input_tokens"?: number | null,"job_id"?: string | null,"model"?: string | null,"outcome"?: string | null,"output_tokens"?: number | null,"requested_by"?: string | null,"reserved_micro": number,"sent_at"?: string | null,"status"?: string,"workspace_id": string
+                    "charged_micro"?: number,"connection_id": string,"created_at"?: string,"facts_hash"?: string | null,"finished_at"?: string | null,"id"?: string,"input_tokens"?: number | null,"job_id"?: string | null,"model"?: string | null,"outcome"?: string | null,"output_tokens"?: number | null,"provider": string,"requested_by"?: string | null,"reserved_micro": number,"sent_at"?: string | null,"status"?: string,"supplier_product_id": string,"workspace_id": string
                   }
                   Update: {
-                    "charged_micro"?: number,"cj_pid"?: string,"connection_id"?: string,"created_at"?: string,"facts_hash"?: string | null,"finished_at"?: string | null,"id"?: string,"input_tokens"?: number | null,"job_id"?: string | null,"model"?: string | null,"outcome"?: string | null,"output_tokens"?: number | null,"requested_by"?: string | null,"reserved_micro"?: number,"sent_at"?: string | null,"status"?: string,"workspace_id"?: string
+                    "charged_micro"?: number,"connection_id"?: string,"created_at"?: string,"facts_hash"?: string | null,"finished_at"?: string | null,"id"?: string,"input_tokens"?: number | null,"job_id"?: string | null,"model"?: string | null,"outcome"?: string | null,"output_tokens"?: number | null,"provider"?: string,"requested_by"?: string | null,"reserved_micro"?: number,"sent_at"?: string | null,"status"?: string,"supplier_product_id"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "ai_requests_provider_fkey"
+      columns: ["provider"]
+isOneToOne: false
+      referencedRelation: "providers"
+      referencedColumns: ["key"]
+    },{
       foreignKeyName: "ai_requests_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
@@ -116,6 +122,12 @@ isOneToOne: false
                   }
                   Relationships: [
                     {
+      foreignKeyName: "budget_ledger_pool_fkey"
+      columns: ["pool"]
+isOneToOne: false
+      referencedRelation: "providers"
+      referencedColumns: ["key"]
+    },{
       foreignKeyName: "budget_ledger_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
@@ -129,13 +141,19 @@ isOneToOne: false
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"expires_at": string,"pct": number,"pool"?: string,"reason": string,"set_by"?: string | null,"workspace_id": string
+                    "created_at"?: string,"expires_at": string,"pct": number,"pool": string,"reason": string,"set_by"?: string | null,"workspace_id": string
                   }
                   Update: {
                     "created_at"?: string,"expires_at"?: string,"pct"?: number,"pool"?: string,"reason"?: string,"set_by"?: string | null,"workspace_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "budget_overrides_pool_fkey"
+      columns: ["pool"]
+isOneToOne: false
+      referencedRelation: "providers"
+      referencedColumns: ["key"]
+    },{
       foreignKeyName: "budget_overrides_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
@@ -161,6 +179,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "sync_jobs"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "budget_reservations_pool_fkey"
+      columns: ["pool"]
+isOneToOne: false
+      referencedRelation: "providers"
+      referencedColumns: ["key"]
     },{
       foreignKeyName: "budget_reservations_workspace_id_fkey"
       columns: ["workspace_id"]
@@ -188,6 +212,12 @@ isOneToOne: false
                   }
                   Relationships: [
                     {
+      foreignKeyName: "budget_usage_pool_fkey"
+      columns: ["pool"]
+isOneToOne: false
+      referencedRelation: "providers"
+      referencedColumns: ["key"]
+    },{
       foreignKeyName: "budget_usage_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
@@ -197,102 +227,102 @@ isOneToOne: false
                   ]
                 },"catalog_inventory": {
                   Row: {
-                    "cj_inventory": number | null,"cj_vid": string,"country_code": string,"factory_inventory": number | null,"fetched_at": string,"total_inventory": number | null,"workspace_id": string
+                    "country_code": string,"factory_inventory": number | null,"fetched_at": string,"provider": string,"supplier_inventory": number | null,"supplier_variant_id": string,"total_inventory": number | null,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cj_inventory"?: number | null,"cj_vid": string,"country_code": string,"factory_inventory"?: number | null,"fetched_at"?: string,"total_inventory"?: number | null,"workspace_id": string
+                    "country_code": string,"factory_inventory"?: number | null,"fetched_at"?: string,"provider": string,"supplier_inventory"?: number | null,"supplier_variant_id": string,"total_inventory"?: number | null,"workspace_id": string
                   }
                   Update: {
-                    "cj_inventory"?: number | null,"cj_vid"?: string,"country_code"?: string,"factory_inventory"?: number | null,"fetched_at"?: string,"total_inventory"?: number | null,"workspace_id"?: string
+                    "country_code"?: string,"factory_inventory"?: number | null,"fetched_at"?: string,"provider"?: string,"supplier_inventory"?: number | null,"supplier_variant_id"?: string,"total_inventory"?: number | null,"workspace_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "catalog_inventory_workspace_id_cj_vid_fkey"
-      columns: ["workspace_id","cj_vid"]
+      foreignKeyName: "catalog_inventory_variant_fkey"
+      columns: ["workspace_id","provider","supplier_variant_id"]
 isOneToOne: false
       referencedRelation: "catalog_variants"
-      referencedColumns: ["workspace_id","cj_vid"]
+      referencedColumns: ["workspace_id","provider","supplier_variant_id"]
     }
                   ]
                 },"catalog_products": {
                   Row: {
-                    "archived_at": string | null,"availability": string,"category_id": string | null,"category_path": string | null,"cj_pid": string,"cj_status": string | null,"connection_id": string,"created_at": string,"currency": string,"delivery_cycle": string | null,"delivery_max": number | null,"delivery_min": number | null,"description_text": string | null,"detail_hash": string | null,"detail_level": string,"discount_rate": number | null,"first_seen_job": string | null,"hydrated_at": string | null,"hydrated_job": string | null,"id": string,"image_urls": (string)[] | null,"is_video": boolean | null,"last_seen_job": string | null,"list_synced_at": string,"listed_count": number | null,"main_image": string | null,"now_price": number | null,"package_weight_g": number | null,"raw_hash": string,"sell_price_max": number | null,"sell_price_min": number | null,"sku": string | null,"spu": string | null,"supplier_name": string | null,"title": string,"updated_at": string,"weight_g": number | null,"workspace_id": string
+                    "archived_at": string | null,"availability": string,"category_id": string | null,"category_path": string | null,"connection_id": string,"created_at": string,"currency": string,"delivery_cycle": string | null,"delivery_max": number | null,"delivery_min": number | null,"description_text": string | null,"detail_hash": string | null,"detail_level": string,"discount_rate": number | null,"first_seen_job": string | null,"hydrated_at": string | null,"hydrated_job": string | null,"id": string,"image_urls": (string)[] | null,"is_video": boolean | null,"last_seen_job": string | null,"list_synced_at": string,"listed_count": number | null,"main_image": string | null,"now_price": number | null,"package_weight_g": number | null,"provider": string,"raw_hash": string,"sell_price_max": number | null,"sell_price_min": number | null,"sku": string | null,"spu": string | null,"supplier_name": string | null,"supplier_product_id": string,"supplier_status": string | null,"title": string,"updated_at": string,"weight_g": number | null,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived_at"?: string | null,"availability"?: string,"category_id"?: string | null,"category_path"?: string | null,"cj_pid": string,"cj_status"?: string | null,"connection_id": string,"created_at"?: string,"currency"?: string,"delivery_cycle"?: string | null,"delivery_max"?: number | null,"delivery_min"?: number | null,"description_text"?: string | null,"detail_hash"?: string | null,"detail_level"?: string,"discount_rate"?: number | null,"first_seen_job"?: string | null,"hydrated_at"?: string | null,"hydrated_job"?: string | null,"id"?: string,"image_urls"?: (string)[] | null,"is_video"?: boolean | null,"last_seen_job"?: string | null,"list_synced_at"?: string,"listed_count"?: number | null,"main_image"?: string | null,"now_price"?: number | null,"package_weight_g"?: number | null,"raw_hash": string,"sell_price_max"?: number | null,"sell_price_min"?: number | null,"sku"?: string | null,"spu"?: string | null,"supplier_name"?: string | null,"title": string,"updated_at"?: string,"weight_g"?: number | null,"workspace_id": string
+                    "archived_at"?: string | null,"availability"?: string,"category_id"?: string | null,"category_path"?: string | null,"connection_id": string,"created_at"?: string,"currency"?: string,"delivery_cycle"?: string | null,"delivery_max"?: number | null,"delivery_min"?: number | null,"description_text"?: string | null,"detail_hash"?: string | null,"detail_level"?: string,"discount_rate"?: number | null,"first_seen_job"?: string | null,"hydrated_at"?: string | null,"hydrated_job"?: string | null,"id"?: string,"image_urls"?: (string)[] | null,"is_video"?: boolean | null,"last_seen_job"?: string | null,"list_synced_at"?: string,"listed_count"?: number | null,"main_image"?: string | null,"now_price"?: number | null,"package_weight_g"?: number | null,"provider": string,"raw_hash": string,"sell_price_max"?: number | null,"sell_price_min"?: number | null,"sku"?: string | null,"spu"?: string | null,"supplier_name"?: string | null,"supplier_product_id": string,"supplier_status"?: string | null,"title": string,"updated_at"?: string,"weight_g"?: number | null,"workspace_id": string
                   }
                   Update: {
-                    "archived_at"?: string | null,"availability"?: string,"category_id"?: string | null,"category_path"?: string | null,"cj_pid"?: string,"cj_status"?: string | null,"connection_id"?: string,"created_at"?: string,"currency"?: string,"delivery_cycle"?: string | null,"delivery_max"?: number | null,"delivery_min"?: number | null,"description_text"?: string | null,"detail_hash"?: string | null,"detail_level"?: string,"discount_rate"?: number | null,"first_seen_job"?: string | null,"hydrated_at"?: string | null,"hydrated_job"?: string | null,"id"?: string,"image_urls"?: (string)[] | null,"is_video"?: boolean | null,"last_seen_job"?: string | null,"list_synced_at"?: string,"listed_count"?: number | null,"main_image"?: string | null,"now_price"?: number | null,"package_weight_g"?: number | null,"raw_hash"?: string,"sell_price_max"?: number | null,"sell_price_min"?: number | null,"sku"?: string | null,"spu"?: string | null,"supplier_name"?: string | null,"title"?: string,"updated_at"?: string,"weight_g"?: number | null,"workspace_id"?: string
+                    "archived_at"?: string | null,"availability"?: string,"category_id"?: string | null,"category_path"?: string | null,"connection_id"?: string,"created_at"?: string,"currency"?: string,"delivery_cycle"?: string | null,"delivery_max"?: number | null,"delivery_min"?: number | null,"description_text"?: string | null,"detail_hash"?: string | null,"detail_level"?: string,"discount_rate"?: number | null,"first_seen_job"?: string | null,"hydrated_at"?: string | null,"hydrated_job"?: string | null,"id"?: string,"image_urls"?: (string)[] | null,"is_video"?: boolean | null,"last_seen_job"?: string | null,"list_synced_at"?: string,"listed_count"?: number | null,"main_image"?: string | null,"now_price"?: number | null,"package_weight_g"?: number | null,"provider"?: string,"raw_hash"?: string,"sell_price_max"?: number | null,"sell_price_min"?: number | null,"sku"?: string | null,"spu"?: string | null,"supplier_name"?: string | null,"supplier_product_id"?: string,"supplier_status"?: string | null,"title"?: string,"updated_at"?: string,"weight_g"?: number | null,"workspace_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "catalog_products_connection_id_workspace_id_fkey"
-      columns: ["connection_id","workspace_id"]
+      foreignKeyName: "catalog_products_connection_fkey"
+      columns: ["connection_id","workspace_id","provider"]
 isOneToOne: false
       referencedRelation: "connections"
-      referencedColumns: ["id","workspace_id"]
+      referencedColumns: ["id","workspace_id","provider"]
     }
                   ]
                 },"catalog_selections": {
                   Row: {
-                    "cj_pid": string,"created_at": string,"selected_by": string | null,"workspace_id": string
+                    "created_at": string,"provider": string,"selected_by": string | null,"supplier_product_id": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cj_pid": string,"created_at"?: string,"selected_by"?: string | null,"workspace_id": string
+                    "created_at"?: string,"provider": string,"selected_by"?: string | null,"supplier_product_id": string,"workspace_id": string
                   }
                   Update: {
-                    "cj_pid"?: string,"created_at"?: string,"selected_by"?: string | null,"workspace_id"?: string
+                    "created_at"?: string,"provider"?: string,"selected_by"?: string | null,"supplier_product_id"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "catalog_selections_workspace_id_cj_pid_fkey"
-      columns: ["workspace_id","cj_pid"]
-isOneToOne: true
+      foreignKeyName: "catalog_selections_product_fkey"
+      columns: ["workspace_id","provider","supplier_product_id"]
+isOneToOne: false
       referencedRelation: "catalog_products"
-      referencedColumns: ["workspace_id","cj_pid"]
+      referencedColumns: ["workspace_id","provider","supplier_product_id"]
     }
                   ]
                 },"catalog_tracked": {
                   Row: {
-                    "active": boolean,"cj_pid": string,"created_at": string,"refresh_attempted_at": string | null,"subscribe_attempted_at": string | null,"subscribed": boolean,"subscribed_at": string | null,"tracked_by": string | null,"workspace_id": string
+                    "active": boolean,"created_at": string,"provider": string,"refresh_attempted_at": string | null,"subscribe_attempted_at": string | null,"subscribed": boolean,"subscribed_at": string | null,"supplier_product_id": string,"tracked_by": string | null,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "active"?: boolean,"cj_pid": string,"created_at"?: string,"refresh_attempted_at"?: string | null,"subscribe_attempted_at"?: string | null,"subscribed"?: boolean,"subscribed_at"?: string | null,"tracked_by"?: string | null,"workspace_id": string
+                    "active"?: boolean,"created_at"?: string,"provider": string,"refresh_attempted_at"?: string | null,"subscribe_attempted_at"?: string | null,"subscribed"?: boolean,"subscribed_at"?: string | null,"supplier_product_id": string,"tracked_by"?: string | null,"workspace_id": string
                   }
                   Update: {
-                    "active"?: boolean,"cj_pid"?: string,"created_at"?: string,"refresh_attempted_at"?: string | null,"subscribe_attempted_at"?: string | null,"subscribed"?: boolean,"subscribed_at"?: string | null,"tracked_by"?: string | null,"workspace_id"?: string
+                    "active"?: boolean,"created_at"?: string,"provider"?: string,"refresh_attempted_at"?: string | null,"subscribe_attempted_at"?: string | null,"subscribed"?: boolean,"subscribed_at"?: string | null,"supplier_product_id"?: string,"tracked_by"?: string | null,"workspace_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "catalog_tracked_workspace_id_cj_pid_fkey"
-      columns: ["workspace_id","cj_pid"]
-isOneToOne: true
+      foreignKeyName: "catalog_tracked_product_fkey"
+      columns: ["workspace_id","provider","supplier_product_id"]
+isOneToOne: false
       referencedRelation: "catalog_products"
-      referencedColumns: ["workspace_id","cj_pid"]
+      referencedColumns: ["workspace_id","provider","supplier_product_id"]
     }
                   ]
                 },"catalog_variants": {
                   Row: {
-                    "cj_pid": string,"cj_vid": string,"fetched_at": string,"height_mm": number | null,"id": string,"length_mm": number | null,"sell_price": number | null,"sku": string | null,"variant_key": string | null,"weight_g": number | null,"width_mm": number | null,"workspace_id": string
+                    "fetched_at": string,"height_mm": number | null,"id": string,"length_mm": number | null,"provider": string,"sell_price": number | null,"sku": string | null,"stock_checked_at": string | null,"stock_source": string | null,"supplier_product_id": string,"supplier_variant_id": string,"variant_key": string | null,"weight_g": number | null,"width_mm": number | null,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cj_pid": string,"cj_vid": string,"fetched_at"?: string,"height_mm"?: number | null,"id"?: string,"length_mm"?: number | null,"sell_price"?: number | null,"sku"?: string | null,"variant_key"?: string | null,"weight_g"?: number | null,"width_mm"?: number | null,"workspace_id": string
+                    "fetched_at"?: string,"height_mm"?: number | null,"id"?: string,"length_mm"?: number | null,"provider": string,"sell_price"?: number | null,"sku"?: string | null,"stock_checked_at"?: string | null,"stock_source"?: string | null,"supplier_product_id": string,"supplier_variant_id": string,"variant_key"?: string | null,"weight_g"?: number | null,"width_mm"?: number | null,"workspace_id": string
                   }
                   Update: {
-                    "cj_pid"?: string,"cj_vid"?: string,"fetched_at"?: string,"height_mm"?: number | null,"id"?: string,"length_mm"?: number | null,"sell_price"?: number | null,"sku"?: string | null,"variant_key"?: string | null,"weight_g"?: number | null,"width_mm"?: number | null,"workspace_id"?: string
+                    "fetched_at"?: string,"height_mm"?: number | null,"id"?: string,"length_mm"?: number | null,"provider"?: string,"sell_price"?: number | null,"sku"?: string | null,"stock_checked_at"?: string | null,"stock_source"?: string | null,"supplier_product_id"?: string,"supplier_variant_id"?: string,"variant_key"?: string | null,"weight_g"?: number | null,"width_mm"?: number | null,"workspace_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "catalog_variants_workspace_id_cj_pid_fkey"
-      columns: ["workspace_id","cj_pid"]
+      foreignKeyName: "catalog_variants_product_fkey"
+      columns: ["workspace_id","provider","supplier_product_id"]
 isOneToOne: false
       referencedRelation: "catalog_products"
-      referencedColumns: ["workspace_id","cj_pid"]
+      referencedColumns: ["workspace_id","provider","supplier_product_id"]
     }
                   ]
                 },"connection_private": {
@@ -343,17 +373,23 @@ isOneToOne: false
                   ]
                 },"connections": {
                   Row: {
-                    "access_expires_at": string | null,"cj_level": number,"connected_at": string | null,"connected_by": string | null,"created_at": string,"disconnected_at": string | null,"id": string,"ip_whitelisted": boolean,"key_hint": string | null,"label": string,"last_error_at": string | null,"last_success_at": string | null,"last_validated_at": string | null,"max_daily_points_pct": number,"points_remaining": number | null,"points_seen_at": string | null,"points_total": number | null,"points_used_today": number | null,"provider": string,"qps_limit": number,"refresh_every_hours": number | null,"refresh_expires_at": string | null,"refresh_failures": number,"refresh_paused_reason": string | null,"refresh_wait_count": number,"refresh_wait_reason": string | null,"refresh_wait_until": string | null,"status": string,"status_code": string | null,"status_message": string | null,"status_since": string,"token_renewal_failures": number,"updated_at": string,"webhook_state": string,"workspace_id": string
+                    "access_expires_at": string | null,"account_level": number,"connected_at": string | null,"connected_by": string | null,"created_at": string,"disconnected_at": string | null,"id": string,"ip_whitelisted": boolean,"key_hint": string | null,"label": string,"last_error_at": string | null,"last_success_at": string | null,"last_validated_at": string | null,"max_daily_points_pct": number,"points_remaining": number | null,"points_seen_at": string | null,"points_total": number | null,"points_used_today": number | null,"provider": string,"qps_limit": number,"refresh_every_hours": number | null,"refresh_expires_at": string | null,"refresh_failures": number,"refresh_paused_reason": string | null,"refresh_wait_count": number,"refresh_wait_reason": string | null,"refresh_wait_until": string | null,"status": string,"status_code": string | null,"status_message": string | null,"status_since": string,"token_renewal_failures": number,"updated_at": string,"webhook_state": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "access_expires_at"?: string | null,"cj_level"?: number,"connected_at"?: string | null,"connected_by"?: string | null,"created_at"?: string,"disconnected_at"?: string | null,"id"?: string,"ip_whitelisted"?: boolean,"key_hint"?: string | null,"label": string,"last_error_at"?: string | null,"last_success_at"?: string | null,"last_validated_at"?: string | null,"max_daily_points_pct"?: number,"points_remaining"?: number | null,"points_seen_at"?: string | null,"points_total"?: number | null,"points_used_today"?: number | null,"provider": string,"qps_limit"?: number,"refresh_every_hours"?: number | null,"refresh_expires_at"?: string | null,"refresh_failures"?: number,"refresh_paused_reason"?: string | null,"refresh_wait_count"?: number,"refresh_wait_reason"?: string | null,"refresh_wait_until"?: string | null,"status"?: string,"status_code"?: string | null,"status_message"?: string | null,"status_since"?: string,"token_renewal_failures"?: number,"updated_at"?: string,"webhook_state"?: string,"workspace_id": string
+                    "access_expires_at"?: string | null,"account_level"?: number,"connected_at"?: string | null,"connected_by"?: string | null,"created_at"?: string,"disconnected_at"?: string | null,"id"?: string,"ip_whitelisted"?: boolean,"key_hint"?: string | null,"label": string,"last_error_at"?: string | null,"last_success_at"?: string | null,"last_validated_at"?: string | null,"max_daily_points_pct"?: number,"points_remaining"?: number | null,"points_seen_at"?: string | null,"points_total"?: number | null,"points_used_today"?: number | null,"provider": string,"qps_limit"?: number,"refresh_every_hours"?: number | null,"refresh_expires_at"?: string | null,"refresh_failures"?: number,"refresh_paused_reason"?: string | null,"refresh_wait_count"?: number,"refresh_wait_reason"?: string | null,"refresh_wait_until"?: string | null,"status"?: string,"status_code"?: string | null,"status_message"?: string | null,"status_since"?: string,"token_renewal_failures"?: number,"updated_at"?: string,"webhook_state"?: string,"workspace_id": string
                   }
                   Update: {
-                    "access_expires_at"?: string | null,"cj_level"?: number,"connected_at"?: string | null,"connected_by"?: string | null,"created_at"?: string,"disconnected_at"?: string | null,"id"?: string,"ip_whitelisted"?: boolean,"key_hint"?: string | null,"label"?: string,"last_error_at"?: string | null,"last_success_at"?: string | null,"last_validated_at"?: string | null,"max_daily_points_pct"?: number,"points_remaining"?: number | null,"points_seen_at"?: string | null,"points_total"?: number | null,"points_used_today"?: number | null,"provider"?: string,"qps_limit"?: number,"refresh_every_hours"?: number | null,"refresh_expires_at"?: string | null,"refresh_failures"?: number,"refresh_paused_reason"?: string | null,"refresh_wait_count"?: number,"refresh_wait_reason"?: string | null,"refresh_wait_until"?: string | null,"status"?: string,"status_code"?: string | null,"status_message"?: string | null,"status_since"?: string,"token_renewal_failures"?: number,"updated_at"?: string,"webhook_state"?: string,"workspace_id"?: string
+                    "access_expires_at"?: string | null,"account_level"?: number,"connected_at"?: string | null,"connected_by"?: string | null,"created_at"?: string,"disconnected_at"?: string | null,"id"?: string,"ip_whitelisted"?: boolean,"key_hint"?: string | null,"label"?: string,"last_error_at"?: string | null,"last_success_at"?: string | null,"last_validated_at"?: string | null,"max_daily_points_pct"?: number,"points_remaining"?: number | null,"points_seen_at"?: string | null,"points_total"?: number | null,"points_used_today"?: number | null,"provider"?: string,"qps_limit"?: number,"refresh_every_hours"?: number | null,"refresh_expires_at"?: string | null,"refresh_failures"?: number,"refresh_paused_reason"?: string | null,"refresh_wait_count"?: number,"refresh_wait_reason"?: string | null,"refresh_wait_until"?: string | null,"status"?: string,"status_code"?: string | null,"status_message"?: string | null,"status_since"?: string,"token_renewal_failures"?: number,"updated_at"?: string,"webhook_state"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "connections_provider_fkey"
+      columns: ["provider"]
+isOneToOne: false
+      referencedRelation: "providers"
+      referencedColumns: ["key"]
+    },{
       foreignKeyName: "connections_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
@@ -423,22 +459,22 @@ isOneToOne: false
                   ]
                 },"pipeline_items": {
                   Row: {
-                    "added_by": string | null,"cj_pid": string,"created_at": string,"workspace_id": string
+                    "added_by": string | null,"created_at": string,"provider": string,"supplier_product_id": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "added_by"?: string | null,"cj_pid": string,"created_at"?: string,"workspace_id": string
+                    "added_by"?: string | null,"created_at"?: string,"provider": string,"supplier_product_id": string,"workspace_id": string
                   }
                   Update: {
-                    "added_by"?: string | null,"cj_pid"?: string,"created_at"?: string,"workspace_id"?: string
+                    "added_by"?: string | null,"created_at"?: string,"provider"?: string,"supplier_product_id"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "pipeline_items_workspace_id_cj_pid_fkey"
-      columns: ["workspace_id","cj_pid"]
-isOneToOne: true
+      foreignKeyName: "pipeline_items_product_fkey"
+      columns: ["workspace_id","provider","supplier_product_id"]
+isOneToOne: false
       referencedRelation: "catalog_products"
-      referencedColumns: ["workspace_id","cj_pid"]
+      referencedColumns: ["workspace_id","provider","supplier_product_id"]
     }
                   ]
                 },"platform_admins": {
@@ -469,19 +505,39 @@ isOneToOne: true
                   Relationships: [
                     
                   ]
-                },"saved_searches": {
+                },"providers": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"every_hours": number | null,"failures": number,"id": string,"last_run_at": string | null,"name": string,"next_run_at": string | null,"params": NonNullable<Json>,"paused_reason": string | null,"skipped_at": string | null,"updated_at": string,"workspace_id": string
+                    "change_alerts": boolean,"daily_points": number | null,"key": string,"kind": string,"name": string,"page_cost": number | null,"product_cost": number | null,"qps_by_level": (number)[],"reserve_floor": number | null,"secret_forbidden": string | null,"secret_pattern": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"every_hours"?: number | null,"failures"?: number,"id"?: string,"last_run_at"?: string | null,"name": string,"next_run_at"?: string | null,"params": NonNullable<Json>,"paused_reason"?: string | null,"skipped_at"?: string | null,"updated_at"?: string,"workspace_id": string
+                    "change_alerts"?: boolean,"daily_points"?: number | null,"key": string,"kind": string,"name": string,"page_cost"?: number | null,"product_cost"?: number | null,"qps_by_level"?: (number)[],"reserve_floor"?: number | null,"secret_forbidden"?: string | null,"secret_pattern"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"every_hours"?: number | null,"failures"?: number,"id"?: string,"last_run_at"?: string | null,"name"?: string,"next_run_at"?: string | null,"params"?: NonNullable<Json>,"paused_reason"?: string | null,"skipped_at"?: string | null,"updated_at"?: string,"workspace_id"?: string
+                    "change_alerts"?: boolean,"daily_points"?: number | null,"key"?: string,"kind"?: string,"name"?: string,"page_cost"?: number | null,"product_cost"?: number | null,"qps_by_level"?: (number)[],"reserve_floor"?: number | null,"secret_forbidden"?: string | null,"secret_pattern"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"saved_searches": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"every_hours": number | null,"failures": number,"id": string,"last_run_at": string | null,"name": string,"next_run_at": string | null,"params": NonNullable<Json>,"paused_reason": string | null,"provider": string,"skipped_at": string | null,"updated_at": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"every_hours"?: number | null,"failures"?: number,"id"?: string,"last_run_at"?: string | null,"name": string,"next_run_at"?: string | null,"params": NonNullable<Json>,"paused_reason"?: string | null,"provider": string,"skipped_at"?: string | null,"updated_at"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"every_hours"?: number | null,"failures"?: number,"id"?: string,"last_run_at"?: string | null,"name"?: string,"next_run_at"?: string | null,"params"?: NonNullable<Json>,"paused_reason"?: string | null,"provider"?: string,"skipped_at"?: string | null,"updated_at"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "saved_searches_provider_fkey"
+      columns: ["provider"]
+isOneToOne: false
+      referencedRelation: "providers"
+      referencedColumns: ["key"]
+    },{
       foreignKeyName: "saved_searches_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
@@ -549,22 +605,22 @@ isOneToOne: false
                   ]
                 },"webhook_hints": {
                   Row: {
-                    "cj_pid": string,"connection_id": string,"first_seen_at": string,"hits": number,"last_seen_at": string,"workspace_id": string
+                    "connection_id": string,"first_seen_at": string,"hits": number,"last_seen_at": string,"provider": string,"supplier_product_id": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cj_pid": string,"connection_id": string,"first_seen_at"?: string,"hits"?: number,"last_seen_at"?: string,"workspace_id": string
+                    "connection_id": string,"first_seen_at"?: string,"hits"?: number,"last_seen_at"?: string,"provider": string,"supplier_product_id": string,"workspace_id": string
                   }
                   Update: {
-                    "cj_pid"?: string,"connection_id"?: string,"first_seen_at"?: string,"hits"?: number,"last_seen_at"?: string,"workspace_id"?: string
+                    "connection_id"?: string,"first_seen_at"?: string,"hits"?: number,"last_seen_at"?: string,"provider"?: string,"supplier_product_id"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "webhook_hints_connection_id_workspace_id_fkey"
-      columns: ["connection_id","workspace_id"]
+      foreignKeyName: "webhook_hints_connection_fkey"
+      columns: ["connection_id","workspace_id","provider"]
 isOneToOne: false
       referencedRelation: "connections"
-      referencedColumns: ["id","workspace_id"]
+      referencedColumns: ["id","workspace_id","provider"]
     }
                   ]
                 },"webhook_inbox": {
@@ -607,13 +663,19 @@ isOneToOne: false
                   }
                   ComputedFields: never
                   Insert: {
-                    "cap_pct": number,"pool"?: string,"set_at"?: string,"set_by"?: string | null,"workspace_id": string
+                    "cap_pct": number,"pool": string,"set_at"?: string,"set_by"?: string | null,"workspace_id": string
                   }
                   Update: {
                     "cap_pct"?: number,"pool"?: string,"set_at"?: string,"set_by"?: string | null,"workspace_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "workspace_budget_caps_pool_fkey"
+      columns: ["pool"]
+isOneToOne: false
+      referencedRelation: "providers"
+      referencedColumns: ["key"]
+    },{
       foreignKeyName: "workspace_budget_caps_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
@@ -722,7 +784,7 @@ isOneToOne: true
           }
           Functions: {
             "_ai_copy_facts":
-{ Args: { "p_pid": string,"p_workspace": string }; Returns: Json
+{ Args: { "p_pid": string,"p_provider": string,"p_workspace": string }; Returns: Json
                            },
 "_ai_hour_cap":
 { Args: Record<PropertyKey, never>; Returns: number
@@ -740,31 +802,31 @@ isOneToOne: true
 { Args: { "p_attempts": number }; Returns: number
                            },
 "_budget_ceiling":
-{ Args: { "p_base": number,"p_workspace": string }; Returns: number
+{ Args: { "p_base": number,"p_provider": string,"p_workspace": string }; Returns: number
                            },
 "_budget_floor_room":
-{ Args: { "p_workspace": string }; Returns: number
+{ Args: { "p_provider": string,"p_workspace": string }; Returns: number
                            },
 "_budget_limit":
-{ Args: { "p_pct": number,"p_total": number }; Returns: number
+{ Args: { "p_pct": number,"p_provider": string,"p_total": number }; Returns: number
                            },
 "_budget_limit_for":
-{ Args: { "p_base": number,"p_total": number,"p_workspace": string }; Returns: number
+{ Args: { "p_base": number,"p_provider": string,"p_total": number,"p_workspace": string }; Returns: number
                            },
 "_budget_period_key":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
 "_budget_remaining":
-{ Args: { "p_pct": number,"p_total": number,"p_workspace": string }; Returns: number
+{ Args: { "p_pct": number,"p_provider": string,"p_total": number,"p_workspace": string }; Returns: number
                            },
 "_budget_reserve_points":
-{ Args: { "p_total": number }; Returns: number
+{ Args: { "p_provider": string,"p_total": number }; Returns: number
                            },
 "_budget_resets_at":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
 "_budget_share":
-{ Args: { "p_base": number,"p_workspace": string }; Returns: number
+{ Args: { "p_base": number,"p_provider": string,"p_workspace": string }; Returns: number
                            },
 "_caller_node":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -791,6 +853,9 @@ isOneToOne: true
 "_clean_text":
 { Args: { "n": number,"t": string }; Returns: string
                            },
+"_connection_provider":
+{ Args: { "p_connection": string }; Returns: string
+                           },
 "_connection_wipe":
 { Args: { "p_actor": string,"p_connection": string,"p_reason": string }; Returns: undefined
                            },
@@ -799,6 +864,9 @@ isOneToOne: true
                            },
 "_emit_event":
 { Args: { "p_actor": string,"p_conn": string,"p_kind": string,"p_meta": Json,"p_msg": string,"p_req": string,"p_sev": string,"p_vis": string,"p_ws": string }; Returns: undefined
+                           },
+"_is_supplier":
+{ Args: { "p_key": string }; Returns: boolean
                            },
 "_job_event":
 { Args: { "j": Omit<Database["public"]['Tables']["sync_jobs"]['Row'], Database["public"]['Tables']["sync_jobs"]['ComputedFields']>,"p_kind": string,"p_meta": Json,"p_msg": string,"p_sev": string,"p_vis": string }; Returns: undefined
@@ -895,8 +963,17 @@ isOneToOne: true
                            },
 "_open_failures":
 { Args: { "p_workspace": string }; Returns: {
-              "base_params": Json,"code": string,"failed_at": string,"ident": string,"item_id": number,"item_key": string,"job_id": string,"job_kind": string,"job_title": string,"search_id": string
+              "base_params": Json,"code": string,"failed_at": string,"ident": string,"item_id": number,"item_key": string,"job_id": string,"job_kind": string,"job_title": string,"provider": string,"search_id": string
             }[]
+                           },
+"_page_cost":
+{ Args: { "p_key": string }; Returns: number
+                           },
+"_product_cost":
+{ Args: { "p_key": string }; Returns: number
+                           },
+"_provider_name":
+{ Args: { "p_key": string }; Returns: string
                            },
 "_record_unreached":
 { Args: { "j": Omit<Database["public"]['Tables']["sync_jobs"]['Row'], Database["public"]['Tables']["sync_jobs"]['ComputedFields']>,"p_code": string }; Returns: undefined
@@ -918,7 +995,7 @@ isOneToOne: true
                            },
 "ai_copy_drafts":
 { Args: { "p_workspace": string }; Returns: {
-              "cj_pid": string,"content": Json,"created_at": string,"flags": Json,"in_exports": boolean,"model": string,"request_id": string,"stale": boolean
+              "content": Json,"created_at": string,"flags": Json,"in_exports": boolean,"model": string,"provider": string,"request_id": string,"stale": boolean,"supplier_product_id": string
             }[]
                            },
 "ai_copy_finish":
@@ -928,13 +1005,13 @@ isOneToOne: true
 { Args: { "p_job": string,"p_outcome": string,"p_token": string }; Returns: boolean
                            },
 "ai_copy_request":
-{ Args: { "p_pid": string,"p_workspace": string }; Returns: string
+{ Args: { "p_pid": string,"p_provider": string,"p_workspace": string }; Returns: string
                            },
 "ai_copy_unsent":
 { Args: { "p_job": string,"p_token": string }; Returns: boolean
                            },
 "ai_draft_use":
-{ Args: { "p_pid": string,"p_request": string,"p_use": boolean,"p_workspace": string }; Returns: undefined
+{ Args: { "p_pid": string,"p_provider": string,"p_request": string,"p_use": boolean,"p_workspace": string }; Returns: undefined
                            },
 "ai_read_key":
 { Args: { "p_job": string,"p_token": string }; Returns: string
@@ -949,24 +1026,24 @@ isOneToOne: true
 { Args: { "p_action": string,"p_meta"?: Json,"p_target"?: string,"p_workspace": string }; Returns: undefined
                            },
 "budget_breakdown":
-{ Args: { "p_workspace": string }; Returns: {
+{ Args: { "p_provider": string,"p_workspace": string }; Returns: {
               "kind": string,"period_key": string,"points": number
             }[]
                            },
 "budget_override":
-{ Args: { "p_expires_at"?: string,"p_pct": number,"p_reason"?: string,"p_workspace": string }; Returns: undefined
+{ Args: { "p_expires_at"?: string,"p_pct": number,"p_provider": string,"p_reason"?: string,"p_workspace": string }; Returns: undefined
                            },
 "budget_receipts":
-{ Args: { "p_limit"?: number,"p_workspace": string }; Returns: {
+{ Args: { "p_limit"?: number,"p_provider": string,"p_workspace": string }; Returns: {
               "at": string,"entry_id": number,"held": number,"job_id": string,"job_kind": string,"pct": number,"period_key": string,"points": number,"status": string
             }[]
                            },
 "budget_set_cap":
-{ Args: { "p_pct": number,"p_workspace": string }; Returns: undefined
+{ Args: { "p_pct": number,"p_provider": string,"p_workspace": string }; Returns: undefined
                            },
 "budget_status":
-{ Args: { "p_workspace": string }; Returns: {
-              "blocked_by": string,"cap_pct": number,"ceiling_pct": number,"cj_remaining": number,"cj_seen_at": string,"cj_total": number,"cj_used_today": number,"floor_room": number,"limit": number,"override_until": string,"period_key": string,"remaining": number,"reserve_points": number,"reserved": number,"resets_at": string,"share_pct": number,"state": string,"used": number
+{ Args: { "p_provider": string,"p_workspace": string }; Returns: {
+              "blocked_by": string,"cap_pct": number,"ceiling_pct": number,"floor_room": number,"limit": number,"override_until": string,"period_key": string,"remaining": number,"reserve_points": number,"reserved": number,"resets_at": string,"share_pct": number,"state": string,"supplier_remaining": number,"supplier_seen_at": string,"supplier_total": number,"supplier_used_today": number,"used": number
             }[]
                            },
 "cancel_sync_job":
@@ -976,10 +1053,10 @@ isOneToOne: true
 { Args: { "p_workspace": string }; Returns: number
                            },
 "catalog_selection_set":
-{ Args: { "p_pid": string,"p_selected": boolean,"p_workspace": string }; Returns: boolean
+{ Args: { "p_pid": string,"p_provider": string,"p_selected": boolean,"p_workspace": string }; Returns: boolean
                            },
 "catalog_track_set":
-{ Args: { "p_pids": (string)[],"p_tracked": boolean,"p_workspace": string }; Returns: number
+{ Args: { "p_pids": (string)[],"p_provider": string,"p_tracked": boolean,"p_workspace": string }; Returns: number
                            },
 "claim_sync_job":
 { Args: { "p_lease_seconds"?: number,"p_worker": string }; Returns: {
@@ -993,10 +1070,10 @@ isOneToOne: true
 { Args: { "p_connection": string,"p_node": string }; Returns: undefined
                            },
 "connection_connect":
-{ Args: { "p_cj_level": number,"p_label": string,"p_provider": string,"p_secret": string,"p_workspace": string }; Returns: string
+{ Args: { "p_account_level": number,"p_label": string,"p_provider": string,"p_secret": string,"p_workspace": string }; Returns: string
                            },
 "connection_create":
-{ Args: { "p_cj_level"?: number,"p_label": string,"p_provider": string,"p_workspace": string }; Returns: string
+{ Args: { "p_account_level"?: number,"p_label": string,"p_provider": string,"p_workspace": string }; Returns: string
                            },
 "connection_mark_active":
 { Args: { "p_access_expires_at": string,"p_job": string,"p_refresh_expires_at": string,"p_token": string }; Returns: undefined
@@ -1135,11 +1212,11 @@ isOneToOne: true
                            },
 "pipeline_products":
 { Args: { "p_workspace": string }; Returns: {
-              "added_at": string,"availability": string,"category_path": string,"cj_pid": string,"currency": string,"delivery_max": number,"delivery_min": number,"description_text": string,"hydrated_at": string,"image_urls": (string)[],"listed_count": number,"package_weight_g": number,"sku": string,"supplier_name": string,"title": string,"variants": Json,"weight_g": number
+              "added_at": string,"availability": string,"category_path": string,"currency": string,"delivery_max": number,"delivery_min": number,"description_text": string,"hydrated_at": string,"image_urls": (string)[],"listed_count": number,"package_weight_g": number,"provider": string,"sku": string,"supplier_name": string,"supplier_product_id": string,"title": string,"variants": Json,"weight_g": number
             }[]
                            },
 "pipeline_set":
-{ Args: { "p_on": boolean,"p_pids": (string)[],"p_workspace": string }; Returns: number
+{ Args: { "p_on": boolean,"p_pids": (string)[],"p_provider": string,"p_workspace": string }; Returns: number
                            },
 "reap_expired_leases":
 { Args: Record<PropertyKey, never>; Returns: number
@@ -1168,7 +1245,7 @@ isOneToOne: true
 { Args: { "r": string }; Returns: number
                            },
 "saved_search_create":
-{ Args: { "p_every_hours"?: number,"p_name": string,"p_params": Json,"p_workspace": string }; Returns: string
+{ Args: { "p_every_hours"?: number,"p_name": string,"p_params": Json,"p_provider": string,"p_workspace": string }; Returns: string
                            },
 "saved_search_delete":
 { Args: { "p_search": string }; Returns: undefined
@@ -1187,7 +1264,7 @@ isOneToOne: true
                            },
 "webhook_inbox_pending":
 { Args: { "p_limit"?: number }; Returns: {
-              "conn_id": string,"inbox_id": number,"raw_body": string,"signature": string
+              "conn_id": string,"inbox_id": number,"provider": string,"raw_body": string,"signature": string
             }[]
                            },
 "webhook_inbox_resolve":

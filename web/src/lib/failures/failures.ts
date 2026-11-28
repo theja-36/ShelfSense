@@ -15,7 +15,7 @@ export interface FailedGroup { key: string; label: string; products: boolean; ro
 export function groupFailures(rows: FailedRow[]): FailedGroup[] {
   const by = new Map<string, FailedGroup>();
   for (const r of rows) {
-    const g = by.get(r.group_key) ?? { key: r.group_key, label: r.group_label, products: r.group_key === "products", rows: [] };
+    const g = by.get(r.group_key) ?? { key: r.group_key, label: r.group_label, products: r.group_key.startsWith("products:"), rows: [] };
     g.rows.push(r);
     by.set(r.group_key, g);
   }

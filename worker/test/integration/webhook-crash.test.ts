@@ -45,7 +45,7 @@ describe("webhook_sync with a real worker process", () => {
     await waitFor("victim registered", async () => /worker started/.test(victim.out()), 20_000);
     const c = await activeConn("mocksubsnail_");                    // each subscribe call takes 2.5 s
     await jobStatusIs(await enqueueAs(c, { keyWord: "", maxPages: 1, pageSize: 20 }), "succeeded");
-    await callAs(c.userId, "catalog_track_set", [c.workspaceId, "{MOCK-0001,MOCK-0002}", true], ["uuid", "text::text[]", "boolean"]);
+    await callAs(c.userId, "catalog_track_set", [c.workspaceId, "cj", "{MOCK-0001,MOCK-0002}", true], ["uuid", "text", "text::text[]", "boolean"]);
     await callAs(c.userId, "connection_set_webhooks", [c.connectionId, true], ["uuid", "boolean"]);
 
     await waitFor("subscribe in flight", async () => (await connOf(c.connectionId))!.webhook_state === "on" && ((await usageOf(c.workspaceId))?.reserved ?? 0) === 10, 30_000, 50);

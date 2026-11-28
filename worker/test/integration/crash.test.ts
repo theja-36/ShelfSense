@@ -93,7 +93,7 @@ describe("real worker process", () => {
   });
 
   it("refuses to start when its database role is not a registered node", async () => {
-    await admin.unsafe(`do $$ begin if not exists (select 1 from pg_roles where rolname='cj_worker_it_orphan') then create role cj_worker_it_orphan login password 'orphan-orphan-orphan-1' in role cj_worker; end if; end $$`);
+    await admin.unsafe(`do $$ begin if not exists (select 1 from pg_roles where rolname='cj_worker_it_orphan') then create role cj_worker_it_orphan login password 'orphan-orphan-orphan-1' in role sync_worker; end if; end $$`);
     const proc = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], { cwd: WORKER_DIR, env: { PATH: process.env.PATH ?? "", NODE_ENV: "test", DATABASE_URL: "postgres://cj_worker_it_orphan:orphan-orphan-orphan-1@127.0.0.1:54422/postgres", WORKER_FINGERPRINT_PEPPER: PEPPER, CJ_BASE_URL: mock.url }, stdio: ["ignore", "pipe", "pipe"] });
     let out = ""; proc.stdout!.on("data", (d: Buffer) => (out += d)); proc.stderr!.on("data", (d: Buffer) => (out += d));
     children.push(proc);

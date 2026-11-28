@@ -18,20 +18,22 @@ beforeEach(async () => { ai.reset(); if (!runner) await start(); });
 async function shop(marker: string, pids: string[]): Promise<Conn> {
   const c = await connectAi("ok" + marker);
   await waitFor("key checked", async () => (await connOf(c.connectionId))!.status === "active");
+  // products belong to a supplier connection (never to the AI one); it needs no key for these tests
+  const supplier = (await callAs(c.userId, "connection_create", [c.workspaceId, "cj", "Mock CJ", 1], ["uuid", "text", "text", "smallint"]))!.connection_create as string;
   for (const pid of pids) {
-    await admin`insert into public.catalog_products (workspace_id, connection_id, cj_pid, title, raw_hash, hydrated_at, availability, category_path, weight_g, supplier_name, description_text)
-                values (${c.workspaceId}, ${c.connectionId}, ${pid}, 'Folding Desk Lamp', ${"a".repeat(64)}, now(), 'active', 'Home > Lamps', 320, 'SECRETSUPPLIER', 'SUPPLIERTEXT free shipping')`;
-    await admin`insert into public.catalog_variants (workspace_id, cj_pid, cj_vid, sku, variant_key, sell_price, weight_g, length_mm, width_mm, height_mm)
-                values (${c.workspaceId}, ${pid}, ${"V-" + pid}, 'SECRETSKU', 'Black', 3.2, 300, 125, 80, 40)`;
-    await admin`insert into public.pipeline_items (workspace_id, cj_pid) values (${c.workspaceId}, ${pid})`;
+    await admin`insert into public.catalog_products (workspace_id, connection_id, provider, supplier_product_id, title, raw_hash, hydrated_at, availability, category_path, weight_g, supplier_name, description_text)
+                values (${c.workspaceId}, ${supplier}, 'cj', ${pid}, 'Folding Desk Lamp', ${"a".repeat(64)}, now(), 'active', 'Home > Lamps', 320, 'SECRETSUPPLIER', 'SUPPLIERTEXT free shipping')`;
+    await admin`insert into public.catalog_variants (workspace_id, provider, supplier_product_id, supplier_variant_id, sku, variant_key, sell_price, weight_g, length_mm, width_mm, height_mm)
+                values (${c.workspaceId}, 'cj', ${pid}, ${"V-" + pid}, 'SECRETSKU', 'Black', 3.2, 300, 125, 80, 40)`;
+    await admin`insert into public.pipeline_items (workspace_id, provider, supplier_product_id) values (${c.workspaceId}, 'cj', ${pid})`;
   }
   ai.reset();
   return c;
 }
-const ask = async (c: Conn, pid: string) => (await callAs(c.userId, "ai_copy_request", [c.workspaceId, pid], ["uuid", "text"]))!.ai_copy_request as string;
+const ask = async (c: Conn, pid: string) => (await callAs(c.userId, "ai_copy_request", [c.workspaceId, "cj", pid], ["uuid", "text", "text"]))!.ai_copy_request as string;
 const requestOf = async (id: string) => (await admin<Record<string, unknown>[]>`select * from public.ai_requests where id = ${id}`)[0]!;
 const settled = (id: string, ...statuses: string[]) => waitFor(`request ${statuses.join("|")}`, async () => { const r = await requestOf(id); return statuses.includes(r.status as string) ? r : null; }, 40_000);
-const draftOf = async (c: Conn, pid: string) => (await admin<Record<string, unknown>[]>`select * from public.ai_drafts where workspace_id = ${c.workspaceId} and cj_pid = ${pid}`)[0];
+const draftOf = async (c: Conn, pid: string) => (await admin<Record<string, unknown>[]>`select * from public.ai_drafts where workspace_id = ${c.workspaceId} and supplier_product_id = ${pid}`)[0];
 const sends = () => ai.calls().filter((x) => x.method === "POST").length;
 // each test swaps the connection's key for one carrying the behaviour it needs
 const become = async (c: Conn, marker: string) => {
@@ -61,7 +63,7 @@ describe("writing with a running engine", () => {
     const d = (await draftOf(c, "IT-A1"))!;
     expect(d).toMatchObject({ in_exports: false, flags: [] });
     expect((d.content as { title: string }).title).toBe("Folding Desk Lamp");
-    await callAs(c.userId, "ai_draft_use", [c.workspaceId, "IT-A1", id, true], ["uuid", "text", "uuid", "boolean"]);
+    await callAs(c.userId, "ai_draft_use", [c.workspaceId, "cj", "IT-A1", id, true], ["uuid", "text", "text", "uuid", "boolean"]);
     expect((await draftOf(c, "IT-A1"))!.in_exports).toBe(true);
     await waitFor("job closed", async () => (await jobOf(c.connectionId, "ai_copy"))?.status === "succeeded");
     await nowhereStored(c);
@@ -73,7 +75,7 @@ describe("writing with a running engine", () => {
     const id = await ask(c, "IT-B1");
     await settled(id, "done");
     expect(((await draftOf(c, "IT-B1"))!.flags as unknown[]).length).toBeGreaterThan(3);
-    await expect(callAs(c.userId, "ai_draft_use", [c.workspaceId, "IT-B1", id, true], ["uuid", "text", "uuid", "boolean"])).rejects.toThrow("draft_flagged");
+    await expect(callAs(c.userId, "ai_draft_use", [c.workspaceId, "cj", "IT-B1", id, true], ["uuid", "text", "text", "uuid", "boolean"])).rejects.toThrow("draft_flagged");
   });
 
   it("waits out a rate limit and pays once", async () => {

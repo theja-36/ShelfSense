@@ -3,14 +3,19 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(123);
 
+-- fixtures below are all CJ rows; the column has no default outside this rolled-back test
+alter table public.catalog_products alter column provider set default 'cj';
+alter table public.catalog_inventory alter column provider set default 'cj';
+
+
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at) values
  ('a1000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-000000000000','authenticated','authenticated','alice-h@example.com','',now(),now(),now()),
  ('b2000000-0000-0000-0000-0000000000b2','00000000-0000-0000-0000-000000000000','authenticated','authenticated','bob-h@example.com','',now(),now(),now()),
  ('c3000000-0000-0000-0000-0000000000c3','00000000-0000-0000-0000-000000000000','authenticated','authenticated','carol-h@example.com','',now(),now(),now()),
  ('d4000000-0000-0000-0000-0000000000d4','00000000-0000-0000-0000-000000000000','authenticated','authenticated','dave-h@example.com','',now(),now(),now());
 
-create role cj_worker_h1 nologin in role cj_worker;
-create role cj_worker_h2 nologin in role cj_worker;
+create role cj_worker_h1 nologin in role sync_worker;
+create role cj_worker_h2 nologin in role sync_worker;
 grant cj_worker_h1 to current_user with set true;
 grant cj_worker_h2 to current_user with set true;
 grant usage on schema extensions to cj_worker_h1, cj_worker_h2;
@@ -59,11 +64,11 @@ update public.connections set status = 'active', points_total = 50000, points_re
 update public.connection_private set worker_node_id = (select id from public.worker_nodes where label = 'h-node-1') where connection_id in (pg_temp.id('c1'), pg_temp.id('c2'));
 update public.worker_nodes set assigned_accounts = 2 where label = 'h-node-1';
 -- a small catalog (what discovery would have left behind)
-insert into public.catalog_products (workspace_id, connection_id, cj_pid, title, raw_hash)
+insert into public.catalog_products (workspace_id, connection_id, supplier_product_id, title, raw_hash)
 select pg_temp.id('w1'), pg_temp.id('c1'), p, 'Product ' || p, repeat('a', 64) from unnest(array['P1','P2','P3','P4']) p;
-insert into public.catalog_products (workspace_id, connection_id, cj_pid, title, raw_hash)
+insert into public.catalog_products (workspace_id, connection_id, supplier_product_id, title, raw_hash)
 select pg_temp.id('w1'), pg_temp.id('c1'), 'CAP' || g, 'Cap product ' || g, repeat('d', 64) from generate_series(1, 26) g;
-insert into public.catalog_products (workspace_id, connection_id, cj_pid, title, raw_hash) values (pg_temp.id('w2'), pg_temp.id('c2'), 'Q1', 'Other workspace product', repeat('b', 64));
+insert into public.catalog_products (workspace_id, connection_id, supplier_product_id, title, raw_hash) values (pg_temp.id('w2'), pg_temp.id('c2'), 'Q1', 'Other workspace product', repeat('b', 64));
 
 -- ── enqueue: roles and validation ──
 select pg_temp.as_user('a1000000-0000-0000-0000-0000000000a1');
@@ -144,20 +149,20 @@ select is((select outcome || ',' || variants || ',' || inventories || ',' || rej
   "images":["https://img.example.com/1.jpg","http://insecure.example.com/2.jpg","https://img.example.com/3.jpg"],
   "variants":[
    {"vid":"V1","sku":"S-1","key":"Blue-S\tmini","sellPrice":2.5,"weightG":100,"lengthMm":10,"widthMm":20,"heightMm":30,
-    "inventories":[{"country":"us","total":100,"cj":60,"factory":40},{"country":"USA","total":5},{"country":"CN","total":-3}]},
+    "inventories":[{"country":"us","total":100,"supplier":60,"factory":40},{"country":"USA","total":5},{"country":"CN","total":-3}]},
    {"vid":"V2","sku":"S-2","key":"Red","sellPrice":"bad","inventories":[]},
    {"vid":"bad vid","sku":"x"},
    {"vid":"V3","sellPrice":3}
   ]}$j$::jsonb)), 'hydrated,3,2,1,0', 'commit: 3 variants and 2 inventory rows saved; 1 bad variant and 1 bad country skipped without sinking the product');
 select pg_temp.as_admin();
-select is((select description_text from public.catalog_products where workspace_id = pg_temp.id('w1') and cj_pid = 'P1'), 'Great case & strap alert(1)', 'sanitise: HTML is reduced to plain text');
-select is((select detail_level || ',' || weight_g || ',' || package_weight_g || ',' || cardinality(image_urls) from public.catalog_products where workspace_id = pg_temp.id('w1') and cj_pid = 'P1'), 'full,120.50,150.00,2', 'commit: detail columns set; the non-https image is dropped');
-select is((select hydrated_at is not null and detail_hash ~ '^[0-9a-f]{64}$' and hydrated_job = pg_temp.id('h2') from public.catalog_products where workspace_id = pg_temp.id('w1') and cj_pid = 'P1'), true, 'commit: hydration time, content hash and job are recorded');
-select is((select variant_key from public.catalog_variants where workspace_id = pg_temp.id('w1') and cj_vid = 'V1'), 'Blue-S mini', 'sanitise: control characters in variant text are replaced');
-select is((select sell_price is null from public.catalog_variants where workspace_id = pg_temp.id('w1') and cj_vid = 'V2'), true, 'sanitise: a non-numeric price becomes null, the variant is still kept');
-select is((select count(*)::int from public.catalog_variants where workspace_id = pg_temp.id('w1') and cj_pid = 'P1'), 3, 'commit: exactly the valid variants exist');
-select is((select country_code || ':' || total_inventory || ':' || cj_inventory || ':' || factory_inventory from public.catalog_inventory where workspace_id = pg_temp.id('w1') and cj_vid = 'V1' and country_code = 'US'), 'US:100:60:40', 'commit: country code is upper-cased and counts stored');
-select is((select total_inventory is null from public.catalog_inventory where workspace_id = pg_temp.id('w1') and cj_vid = 'V1' and country_code = 'CN'), true, 'sanitise: a negative stock figure becomes null');
+select is((select description_text from public.catalog_products where workspace_id = pg_temp.id('w1') and supplier_product_id = 'P1'), 'Great case & strap alert(1)', 'sanitise: HTML is reduced to plain text');
+select is((select detail_level || ',' || weight_g || ',' || package_weight_g || ',' || cardinality(image_urls) from public.catalog_products where workspace_id = pg_temp.id('w1') and supplier_product_id = 'P1'), 'full,120.50,150.00,2', 'commit: detail columns set; the non-https image is dropped');
+select is((select hydrated_at is not null and detail_hash ~ '^[0-9a-f]{64}$' and hydrated_job = pg_temp.id('h2') from public.catalog_products where workspace_id = pg_temp.id('w1') and supplier_product_id = 'P1'), true, 'commit: hydration time, content hash and job are recorded');
+select is((select variant_key from public.catalog_variants where workspace_id = pg_temp.id('w1') and supplier_variant_id = 'V1'), 'Blue-S mini', 'sanitise: control characters in variant text are replaced');
+select is((select sell_price is null from public.catalog_variants where workspace_id = pg_temp.id('w1') and supplier_variant_id = 'V2'), true, 'sanitise: a non-numeric price becomes null, the variant is still kept');
+select is((select count(*)::int from public.catalog_variants where workspace_id = pg_temp.id('w1') and supplier_product_id = 'P1'), 3, 'commit: exactly the valid variants exist');
+select is((select country_code || ':' || total_inventory || ':' || supplier_inventory || ':' || factory_inventory from public.catalog_inventory where workspace_id = pg_temp.id('w1') and supplier_variant_id = 'V1' and country_code = 'US'), 'US:100:60:40', 'commit: country code is upper-cased and counts stored');
+select is((select total_inventory is null from public.catalog_inventory where workspace_id = pg_temp.id('w1') and supplier_variant_id = 'V1' and country_code = 'CN'), true, 'sanitise: a negative stock figure becomes null');
 select is((select status || ',' || points_used || ',' || seen_count || ',' || new_count || ',' || changed_count from public.sync_job_items where job_id = pg_temp.id('h2') and item_key = 'pid:P1'), 'succeeded,10,3,1,0', 'commit: the product item is succeeded with counts');
 select is((select points_used from public.sync_jobs where id = pg_temp.id('h2')), 10, 'commit: job points updated');
 -- idempotent: same content -> nothing rewritten
@@ -167,31 +172,31 @@ select is((select outcome || ',' || variants || ',' || inventories from public.h
   "images":["https://img.example.com/1.jpg","http://insecure.example.com/2.jpg","https://img.example.com/3.jpg"],
   "variants":[
    {"vid":"V1","sku":"S-1","key":"Blue-S\tmini","sellPrice":2.5,"weightG":100,"lengthMm":10,"widthMm":20,"heightMm":30,
-    "inventories":[{"country":"us","total":100,"cj":60,"factory":40},{"country":"USA","total":5},{"country":"CN","total":-3}]},
+    "inventories":[{"country":"us","total":100,"supplier":60,"factory":40},{"country":"USA","total":5},{"country":"CN","total":-3}]},
    {"vid":"V2","sku":"S-2","key":"Red","sellPrice":"bad","inventories":[]},
    {"vid":"bad vid","sku":"x"},
    {"vid":"V3","sellPrice":3}
   ]}$j$::jsonb)), 'unchanged,3,0', 'idempotent: identical detail is reported unchanged');
 select pg_temp.as_admin();
 select is((select count(*)::int from public.sync_job_items where job_id = pg_temp.id('h2') and item_key = 'pid:P1'), 1, 'idempotent: still ONE item for the product (no duplicate rows)');
-select is((select count(*)::int from public.catalog_variants where workspace_id = pg_temp.id('w1') and cj_pid = 'P1'), 3, 'idempotent: no duplicate variants');
+select is((select count(*)::int from public.catalog_variants where workspace_id = pg_temp.id('w1') and supplier_product_id = 'P1'), 3, 'idempotent: no duplicate variants');
 -- changed content: V2 is gone from CJ, V1 changed, all variants understood -> V2 is removed
 select pg_temp.as_node('cj_worker_h1');
 select is((select outcome || ',' || variants || ',' || inventories || ',' || rejected from public.hydrate_commit_product(pg_temp.job('run'), pg_temp.tk('run'), 'P1', 0,
   '{"variants":[{"vid":"V1","sellPrice":9.99,"inventories":[{"country":"US","total":7}]},{"vid":"V3","sellPrice":3}]}'::jsonb)), 'hydrated,2,1,0', 'changed: new content is written');
 select pg_temp.as_admin();
-select is((select count(*)::int from public.catalog_variants where workspace_id = pg_temp.id('w1') and cj_pid = 'P1'), 2, 'changed: a variant CJ no longer lists is removed');
-select is((select sell_price from public.catalog_variants where workspace_id = pg_temp.id('w1') and cj_vid = 'V1'), 9.99, 'changed: the variant has the new price');
-select is((select count(*)::int from public.catalog_inventory where workspace_id = pg_temp.id('w1') and cj_vid = 'V1'), 1, 'changed: old inventory rows of the variant are replaced');
-select is((select description_text is null and weight_g is null from public.catalog_products where workspace_id = pg_temp.id('w1') and cj_pid = 'P1'), true, 'changed: product detail follows the newest content');
-select is((select count(*)::int from public.catalog_inventory where workspace_id = pg_temp.id('w1') and cj_vid = 'V2'), 0, 'changed: the removed variant''s inventory is gone too');
+select is((select count(*)::int from public.catalog_variants where workspace_id = pg_temp.id('w1') and supplier_product_id = 'P1'), 2, 'changed: a variant CJ no longer lists is removed');
+select is((select sell_price from public.catalog_variants where workspace_id = pg_temp.id('w1') and supplier_variant_id = 'V1'), 9.99, 'changed: the variant has the new price');
+select is((select count(*)::int from public.catalog_inventory where workspace_id = pg_temp.id('w1') and supplier_variant_id = 'V1'), 1, 'changed: old inventory rows of the variant are replaced');
+select is((select description_text is null and weight_g is null from public.catalog_products where workspace_id = pg_temp.id('w1') and supplier_product_id = 'P1'), true, 'changed: product detail follows the newest content');
+select is((select count(*)::int from public.catalog_inventory where workspace_id = pg_temp.id('w1') and supplier_variant_id = 'V2'), 0, 'changed: the removed variant''s inventory is gone too');
 select is((select status || ',' || new_count || ',' || changed_count from public.sync_job_items where job_id = pg_temp.id('h2') and item_key = 'pid:P1'), 'succeeded,0,1', 'changed: the item records a change, not a new product');
 -- a rejected variant must not cause stale-variant deletion
 select pg_temp.as_node('cj_worker_h1');
 select is((select outcome || ',' || variants || ',' || rejected from public.hydrate_commit_product(pg_temp.job('run'), pg_temp.tk('run'), 'P1', 0,
   '{"variants":[{"vid":"V1","sellPrice":1},{"vid":"bad vid"}]}'::jsonb)), 'hydrated,1,1', 'partial: a bad variant is counted');
 select pg_temp.as_admin();
-select is((select count(*)::int from public.catalog_variants where workspace_id = pg_temp.id('w1') and cj_pid = 'P1'), 2, 'partial: variants are NOT deleted when something could not be understood');
+select is((select count(*)::int from public.catalog_variants where workspace_id = pg_temp.id('w1') and supplier_product_id = 'P1'), 2, 'partial: variants are NOT deleted when something could not be understood');
 -- only what this run named
 select pg_temp.as_node('cj_worker_h1');
 select throws_ok(format($$select * from public.hydrate_commit_product(%L, %L, 'P4', 10, '{}'::jsonb)$$, pg_temp.job('run'), pg_temp.tk('run')), '22023', 'invalid product', 'scope: a product this run did not name cannot be committed');
@@ -211,7 +216,7 @@ select is((select attempts || ',' || points_used || ',' || status from public.sy
 select is((select position('HYDRATEKEY' in last_error) = 0 from public.sync_job_items where job_id = pg_temp.id('h2') and item_key = 'pid:P2'), true, 'fail: a key-shaped string in the message is redacted');
 select is((select count(*)::int from public.integration_events where connection_id = pg_temp.id('c1') and kind = 'item_dead' and meta ->> 'code' = 'bad_shape'), 1, 'fail: a dead product raises one item_dead event');
 -- a product that left the catalog meanwhile
-delete from public.catalog_products where workspace_id = pg_temp.id('w1') and cj_pid = 'P3';
+delete from public.catalog_products where workspace_id = pg_temp.id('w1') and supplier_product_id = 'P3';
 select pg_temp.as_node('cj_worker_h1');
 select is((select outcome from public.hydrate_commit_product(pg_temp.job('run'), pg_temp.tk('run'), 'P3', 10, '{}'::jsonb)), 'missing', 'missing: committing a product that left the catalog reports it');
 select pg_temp.as_admin();
@@ -239,7 +244,7 @@ insert into tok select 'run3', job_id, claim_token from public.claim_sync_job('h
 select is((select job from tok where k = 'run3'), pg_temp.id('h3'), 'retry: the retry run is claimable');
 select is(public.hydrate_fail_item(pg_temp.job('run3'), pg_temp.tk('run3'), 'P2', 'not_found', 'gone', 10, true), 'dead', 'terminal: a not_found product is dead at once (no retries)');
 select pg_temp.as_admin();
-select is((select availability from public.catalog_products where workspace_id = pg_temp.id('w1') and cj_pid = 'P2'), 'unavailable', 'terminal: the catalog product is marked unavailable');
+select is((select availability from public.catalog_products where workspace_id = pg_temp.id('w1') and supplier_product_id = 'P2'), 'unavailable', 'terminal: the catalog product is marked unavailable');
 select pg_temp.as_node('cj_worker_h1');
 select public.complete_job(pg_temp.job('run3'), pg_temp.tk('run3'));
 select pg_temp.as_admin();
@@ -263,64 +268,64 @@ select is((select sum(delta)::int from public.budget_ledger where workspace_id =
 
 -- ── selection ──
 select pg_temp.as_user('b2000000-0000-0000-0000-0000000000b2');
-select is(public.catalog_selection_set(pg_temp.id('w1'), 'P1', true), true, 'select: a member selects a product');
-select is(public.catalog_selection_set(pg_temp.id('w1'), 'P1', true), true, 'select: selecting twice is harmless');
+select is(public.catalog_selection_set(pg_temp.id('w1'), 'cj', 'P1', true), true, 'select: a member selects a product');
+select is(public.catalog_selection_set(pg_temp.id('w1'), 'cj', 'P1', true), true, 'select: selecting twice is harmless');
 select is((select count(*)::int from public.catalog_selections where workspace_id = pg_temp.id('w1')), 1, 'select: one row');
-select throws_ok($$select public.catalog_selection_set(pg_temp.id('w1'), 'NOPE', true)$$, '22023', null, 'select: an unknown product is refused');
-select throws_ok($$select public.catalog_selection_set(pg_temp.id('w1'), 'Q1', true)$$, '22023', null, 'select: another workspace''s product is refused');
-select throws_ok($$select public.catalog_selection_set(pg_temp.id('w1'), 'bad id!', true)$$, '22023', null, 'select: a malformed id is refused');
+select throws_ok($$select public.catalog_selection_set(pg_temp.id('w1'), 'cj', 'NOPE', true)$$, '22023', null, 'select: an unknown product is refused');
+select throws_ok($$select public.catalog_selection_set(pg_temp.id('w1'), 'cj', 'Q1', true)$$, '22023', null, 'select: another workspace''s product is refused');
+select throws_ok($$select public.catalog_selection_set(pg_temp.id('w1'), 'cj', 'bad id!', true)$$, '22023', null, 'select: a malformed id is refused');
 select pg_temp.as_user('d4000000-0000-0000-0000-0000000000d4');
-select throws_ok($$select public.catalog_selection_set(pg_temp.id('w1'), 'P4', true)$$, '42501', null, 'select: a viewer cannot select');
+select throws_ok($$select public.catalog_selection_set(pg_temp.id('w1'), 'cj', 'P4', true)$$, '42501', null, 'select: a viewer cannot select');
 select is((select count(*)::int from public.catalog_selections), 1, 'select: a viewer CAN read the shortlist');
 select throws_ok($$select public.catalog_selection_clear(pg_temp.id('w1'))$$, '42501', null, 'select: a viewer cannot clear it');
 select pg_temp.as_user('c3000000-0000-0000-0000-0000000000c3');
-select throws_ok($$select public.catalog_selection_set(pg_temp.id('w1'), 'P4', true)$$, '42501', null, 'select: another workspace cannot select into this one');
+select throws_ok($$select public.catalog_selection_set(pg_temp.id('w1'), 'cj', 'P4', true)$$, '42501', null, 'select: another workspace cannot select into this one');
 select is((select count(*)::int from public.catalog_selections), 0, 'select: another workspace cannot read this shortlist (RLS)');
 select pg_temp.as_anon();
-select throws_ok($$select public.catalog_selection_set(pg_temp.id('w1'), 'P4', true)$$, '42501', null, 'select: anon cannot select');
+select throws_ok($$select public.catalog_selection_set(pg_temp.id('w1'), 'cj', 'P4', true)$$, '42501', null, 'select: anon cannot select');
 select pg_temp.as_user('b2000000-0000-0000-0000-0000000000b2');
-select is(public.catalog_selection_set(pg_temp.id('w1'), 'P1', false), false, 'select: a member unselects');
+select is(public.catalog_selection_set(pg_temp.id('w1'), 'cj', 'P1', false), false, 'select: a member unselects');
 select is((select count(*)::int from public.catalog_selections where workspace_id = pg_temp.id('w1')), 0, 'select: the row is gone');
 -- the cap
 select pg_temp.as_admin();
-insert into public.catalog_products (workspace_id, connection_id, cj_pid, title, raw_hash)
+insert into public.catalog_products (workspace_id, connection_id, supplier_product_id, title, raw_hash)
 select pg_temp.id('w1'), pg_temp.id('c1'), 'BULK' || g, 'Bulk ' || g, repeat('c', 64) from generate_series(1, 201) g;
 select pg_temp.as_user('b2000000-0000-0000-0000-0000000000b2');
-select lives_ok($$select public.catalog_selection_set(pg_temp.id('w1'), 'BULK' || g, true) from generate_series(1, 200) g$$, 'cap: 200 selections are allowed');
-select throws_ok($$select public.catalog_selection_set(pg_temp.id('w1'), 'BULK201', true)$$, '54000', 'selection_full', 'cap: the 201st is refused');
-select is(public.catalog_selection_set(pg_temp.id('w1'), 'BULK1', true), true, 'cap: re-selecting an already selected product is still fine');
+select lives_ok($$select public.catalog_selection_set(pg_temp.id('w1'), 'cj', 'BULK' || g, true) from generate_series(1, 200) g$$, 'cap: 200 selections are allowed');
+select throws_ok($$select public.catalog_selection_set(pg_temp.id('w1'), 'cj', 'BULK201', true)$$, '54000', 'selection_full', 'cap: the 201st is refused');
+select is(public.catalog_selection_set(pg_temp.id('w1'), 'cj', 'BULK1', true), true, 'cap: re-selecting an already selected product is still fine');
 select is(public.catalog_selection_clear(pg_temp.id('w1')), 200, 'clear: a member clears the shortlist');
 
 -- ── RLS, grants ──
 select pg_temp.as_admin();
-insert into public.catalog_inventory (workspace_id, cj_vid, country_code, total_inventory) values (pg_temp.id('w1'), 'V1', 'DE', 5);
+insert into public.catalog_inventory (workspace_id, supplier_variant_id, country_code, total_inventory) values (pg_temp.id('w1'), 'V1', 'DE', 5);
 select pg_temp.as_user('d4000000-0000-0000-0000-0000000000d4');
 select is((select count(*)::int from public.catalog_variants), 202, 'RLS: a viewer reads the workspace''s variants');
 select is((select count(*)::int from public.catalog_inventory), 1, 'RLS: a viewer reads the workspace''s inventory');
 select pg_temp.as_user('c3000000-0000-0000-0000-0000000000c3');
 select is((select count(*)::int from public.catalog_variants) + (select count(*)::int from public.catalog_inventory), 0, 'RLS: another workspace sees none of it');
-select throws_ok($$insert into public.catalog_variants (workspace_id, cj_pid, cj_vid) values (pg_temp.id('w2'), 'Q1', 'ZZ')$$, '42501', null, 'RLS: browsers cannot write variants directly');
-select throws_ok($$insert into public.catalog_selections (workspace_id, cj_pid) values (pg_temp.id('w2'), 'Q1')$$, '42501', null, 'RLS: browsers cannot write selections directly');
+select throws_ok($$insert into public.catalog_variants (workspace_id, supplier_product_id, supplier_variant_id) values (pg_temp.id('w2'), 'Q1', 'ZZ')$$, '42501', null, 'RLS: browsers cannot write variants directly');
+select throws_ok($$insert into public.catalog_selections (workspace_id, supplier_product_id) values (pg_temp.id('w2'), 'Q1')$$, '42501', null, 'RLS: browsers cannot write selections directly');
 select throws_ok($$delete from public.catalog_inventory$$, '42501', null, 'RLS: browsers cannot delete inventory');
 select pg_temp.as_anon();
 select throws_ok($$select count(*) from public.catalog_variants$$, '42501', null, 'RLS: anon cannot read variants');
 select pg_temp.as_admin();
-select ok(not has_table_privilege('cj_worker', 'public.catalog_variants', 'SELECT,INSERT,UPDATE,DELETE')
-      and not has_table_privilege('cj_worker', 'public.catalog_inventory', 'SELECT,INSERT,UPDATE,DELETE')
-      and not has_table_privilege('cj_worker', 'public.catalog_selections', 'SELECT,INSERT,UPDATE,DELETE'), 'grants: workers have NO table privileges on any S5a table (functions only)');
+select ok(not has_table_privilege('sync_worker', 'public.catalog_variants', 'SELECT,INSERT,UPDATE,DELETE')
+      and not has_table_privilege('sync_worker', 'public.catalog_inventory', 'SELECT,INSERT,UPDATE,DELETE')
+      and not has_table_privilege('sync_worker', 'public.catalog_selections', 'SELECT,INSERT,UPDATE,DELETE'), 'grants: workers have NO table privileges on any S5a table (functions only)');
 select ok(not has_function_privilege('authenticated', 'public.hydrate_begin(uuid,uuid)', 'EXECUTE')
       and not has_function_privilege('authenticated', 'public.hydrate_commit_product(uuid,uuid,text,int,jsonb)', 'EXECUTE')
       and not has_function_privilege('authenticated', 'public.hydrate_fail_item(uuid,uuid,text,text,text,int,boolean)', 'EXECUTE')
-      and has_function_privilege('cj_worker', 'public.hydrate_begin(uuid,uuid)', 'EXECUTE')
-      and has_function_privilege('cj_worker', 'public.hydrate_commit_product(uuid,uuid,text,int,jsonb)', 'EXECUTE')
-      and has_function_privilege('cj_worker', 'public.hydrate_fail_item(uuid,uuid,text,text,text,int,boolean)', 'EXECUTE'), 'grants: only workers may call the worker-side hydrate functions');
+      and has_function_privilege('sync_worker', 'public.hydrate_begin(uuid,uuid)', 'EXECUTE')
+      and has_function_privilege('sync_worker', 'public.hydrate_commit_product(uuid,uuid,text,int,jsonb)', 'EXECUTE')
+      and has_function_privilege('sync_worker', 'public.hydrate_fail_item(uuid,uuid,text,text,text,int,boolean)', 'EXECUTE'), 'grants: only workers may call the worker-side hydrate functions');
 select ok(has_function_privilege('authenticated', 'public.enqueue_hydrate(uuid,text[])', 'EXECUTE')
-      and has_function_privilege('authenticated', 'public.catalog_selection_set(uuid,text,boolean)', 'EXECUTE')
+      and has_function_privilege('authenticated', 'public.catalog_selection_set(uuid,text,text,boolean)', 'EXECUTE')
       and has_function_privilege('authenticated', 'public.catalog_selection_clear(uuid)', 'EXECUTE')
       and not has_function_privilege('anon', 'public.enqueue_hydrate(uuid,text[])', 'EXECUTE')
-      and not has_function_privilege('anon', 'public.catalog_selection_set(uuid,text,boolean)', 'EXECUTE')
-      and not has_function_privilege('cj_worker', 'public.enqueue_hydrate(uuid,text[])', 'EXECUTE')
-      and not has_function_privilege('cj_worker', 'public.catalog_selection_set(uuid,text,boolean)', 'EXECUTE'), 'grants: only signed-in users enqueue/select; anon and workers may not');
+      and not has_function_privilege('anon', 'public.catalog_selection_set(uuid,text,text,boolean)', 'EXECUTE')
+      and not has_function_privilege('sync_worker', 'public.enqueue_hydrate(uuid,text[])', 'EXECUTE')
+      and not has_function_privilege('sync_worker', 'public.catalog_selection_set(uuid,text,text,boolean)', 'EXECUTE'), 'grants: only signed-in users enqueue/select; anon and workers may not');
 select ok(not has_function_privilege('authenticated', 'public._strip_html(text,int)', 'EXECUTE')
       and not has_function_privilege('authenticated', 'public._clean_text(text,int)', 'EXECUTE')
       and not has_function_privilege('authenticated', 'public._num_or_null(jsonb,numeric)', 'EXECUTE'), 'grants: the text helpers are internal');

@@ -11,9 +11,9 @@ insert into auth.users (id, instance_id, aud, role, email, encrypted_password, e
  ('b2000000-0000-0000-0000-0000000000b2','00000000-0000-0000-0000-000000000000','authenticated','authenticated','bob-q@example.com','',now(),now(),now()),
  ('c3000000-0000-0000-0000-0000000000c3','00000000-0000-0000-0000-000000000000','authenticated','authenticated','carol-q@example.com','',now(),now(),now());
 
-create role cj_worker_q1 nologin in role cj_worker;
-create role cj_worker_q2 nologin in role cj_worker;
-create role cj_worker_q3 nologin in role cj_worker;      -- a cj_worker member that is NOT a registered node
+create role cj_worker_q1 nologin in role sync_worker;
+create role cj_worker_q2 nologin in role sync_worker;
+create role cj_worker_q3 nologin in role sync_worker;      -- a sync_worker member that is NOT a registered node
 grant cj_worker_q1 to current_user with set true;
 grant cj_worker_q2 to current_user with set true;
 grant cj_worker_q3 to current_user with set true;
@@ -98,7 +98,7 @@ insert into public.worker_nodes (label, db_role, capacity_accounts) values ('nod
 -- ═════════════ A. grants & exposure (1–14) ═════════════
 select ok(not has_table_privilege('authenticated', 'public.sync_jobs', 'INSERT,UPDATE,DELETE'), 'authenticated cannot write sync_jobs');
 select ok(not has_table_privilege('anon', 'public.sync_jobs', 'SELECT,INSERT,UPDATE,DELETE'), 'anon has nothing on sync_jobs');
-select ok(not has_table_privilege('cj_worker', 'public.sync_jobs', 'SELECT,INSERT,UPDATE,DELETE'), 'workers have no table grants either (functions only)');
+select ok(not has_table_privilege('sync_worker', 'public.sync_jobs', 'SELECT,INSERT,UPDATE,DELETE'), 'workers have no table grants either (functions only)');
 select ok(has_column_privilege('authenticated', 'public.sync_jobs', 'status', 'SELECT'), 'status is readable by members');
 select ok(not has_column_privilege('authenticated', 'public.sync_jobs', 'lease_token', 'SELECT'), 'lease_token is NOT readable by clients');
 select ok(not has_column_privilege('authenticated', 'public.sync_jobs', 'locked_by', 'SELECT')
@@ -113,19 +113,19 @@ select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public' and p.proname in ('worker_heartbeat','claim_sync_job','heartbeat_job','complete_job','fail_job','release_job','reap_expired_leases',
               'expire_stale_verifications','enqueue_due_token_refreshes','connection_mark_active','connection_set_status','connection_record_points','connection_set_fingerprint','job_store_derived')
-              and has_function_privilege('cj_worker', p.oid, 'EXECUTE')),
-          14, 'all 14 worker functions are executable by the cj_worker group');
-select ok(not has_function_privilege('cj_worker', 'public._job_fence(uuid,uuid)', 'EXECUTE')
-          and not has_function_privilege('cj_worker', 'public._caller_node()', 'EXECUTE')
-          and not has_function_privilege('cj_worker', 'public._job_for_state(uuid,uuid)', 'EXECUTE')
-          and not has_function_privilege('cj_worker', 'public._job_terminal_failure(public.sync_jobs,text,text)', 'EXECUTE'), 'internal helpers are not callable by workers');
+              and has_function_privilege('sync_worker', p.oid, 'EXECUTE')),
+          14, 'all 14 worker functions are executable by the sync_worker group');
+select ok(not has_function_privilege('sync_worker', 'public._job_fence(uuid,uuid)', 'EXECUTE')
+          and not has_function_privilege('sync_worker', 'public._caller_node()', 'EXECUTE')
+          and not has_function_privilege('sync_worker', 'public._job_for_state(uuid,uuid)', 'EXECUTE')
+          and not has_function_privilege('sync_worker', 'public._job_terminal_failure(public.sync_jobs,text,text)', 'EXECUTE'), 'internal helpers are not callable by workers');
 select ok(has_function_privilege('authenticated', 'public.connection_store_secret(uuid,text)', 'EXECUTE')
           and not has_function_privilege('anon', 'public.connection_store_secret(uuid,text)', 'EXECUTE'), 'connection_store_secret keeps its S1 ACL after the redefinition');
 select pg_temp.as_user('a1000000-0000-0000-0000-0000000000a1');
 select throws_ok($$ select * from public.claim_sync_job('hax', 60) $$, '42501', null, 'authenticated cannot claim jobs');
 select throws_ok($$ select public.reap_expired_leases() $$, '42501', null, 'authenticated cannot run the reaper');
 select pg_temp.as_node('cj_worker_q3');
-select throws_ok($$ select * from public.claim_sync_job('hax', 60) $$, '42501', 'insufficient privilege', 'a cj_worker member that is not a registered node cannot claim');
+select throws_ok($$ select * from public.claim_sync_job('hax', 60) $$, '42501', 'insufficient privilege', 'a sync_worker member that is not a registered node cannot claim');
 select throws_ok($$ select public.reap_expired_leases() $$, '42501', 'insufficient privilege', 'an unregistered role cannot run the reaper');
 
 -- ═════════════ B. hard database invariants (15–25) ═════════════

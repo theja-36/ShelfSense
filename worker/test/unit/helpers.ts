@@ -22,9 +22,16 @@ export function captureLogger(level = "debug") {
 }
 
 import type { ClaimedJob, CommitResult, DiscoveryStart, FailArgs, FailResult, HydrateCommit, HydrateStart, InboxMessage, JobRef, QueueDb, Reservation, WebhookState, WebhookSyncState, WorkerStatus, CopyBegin, CopyResult } from "../../src/db.js";
-import type { CatalogRow, Points, ProductDetail } from "../../src/cj/schemas.js";
+import { cjSupplier } from "../../src/cj/adapter.js";
+import type { CjClient } from "../../src/cj/client.js";
+import type { TokenManager } from "../../src/cj/token-manager.js";
+import type { CatalogRow, Points, ProductDetail } from "../../src/suppliers/contract.js";
+import { supplierSet } from "../../src/suppliers/set.js";
 
-export const JOB: ClaimedJob = { jobId: "00000000-0000-0000-0000-0000000000a1", claimToken: "00000000-0000-0000-0000-0000000000b1", connectionId: "00000000-0000-0000-0000-0000000000c1", workspaceId: "00000000-0000-0000-0000-0000000000d1", kind: "validate", params: {}, attempts: 0, leaseUntil: new Date() };
+/** The engine's supplier set with only CJ in it, built from a test's own client. */
+export const cjOnly = (cj: CjClient, tokens?: TokenManager) => supplierSet([cjSupplier(cj, tokens)]);
+
+export const JOB: ClaimedJob = { jobId: "00000000-0000-0000-0000-0000000000a1", claimToken: "00000000-0000-0000-0000-0000000000b1", connectionId: "00000000-0000-0000-0000-0000000000c1", workspaceId: "00000000-0000-0000-0000-0000000000d1", kind: "validate", params: { _provider: "cj" }, attempts: 0, leaseUntil: new Date() };
 
 /** In-memory QueueDb that records every call (never any secret leaves it except through readSecret). */
 export class FakeDb implements QueueDb {

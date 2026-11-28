@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { productIdFor } from "../suppliers/registry";
 import { escapeHtml, type CjCopy } from "../pipeline/copy";
 
 /**
@@ -19,22 +20,22 @@ const Content = z.object({
 export type DraftContent = z.infer<typeof Content>;
 
 const DraftRow = z.object({
-  cj_pid: z.string(), request_id: z.string(), content: Content, flags: z.array(z.object({ code: z.string(), field: z.string(), text: z.string() })),
+  provider: z.string(), supplier_product_id: z.string(), request_id: z.string(), content: Content, flags: z.array(z.object({ code: z.string(), field: z.string(), text: z.string() })),
   model: z.string(), in_exports: z.boolean(), stale: z.boolean(), created_at: z.string(),
 });
 export interface AiDraft {
-  pid: string; requestId: string; content: DraftContent; flags: { code: string; field: string; text: string }[];
+  provider: string; pid: string; requestId: string; content: DraftContent; flags: { code: string; field: string; text: string }[];
   model: string; inExports: boolean; stale: boolean; createdAt: string;
 }
 
-/** Rows of `ai_copy_drafts`, keyed by CJ product id. A row that is not shaped like a draft is left out. */
+/** Rows of `ai_copy_drafts`, keyed by product id (supplier and its own id). A row that is not shaped like a draft is left out. */
 export function parseDrafts(rows: unknown): Record<string, AiDraft> {
   const out: Record<string, AiDraft> = {};
   for (const row of Array.isArray(rows) ? rows : []) {
     const r = DraftRow.safeParse(row);
     if (!r.success) continue;
     const d = r.data;
-    out[d.cj_pid] = { pid: d.cj_pid, requestId: d.request_id, content: d.content, flags: d.flags, model: d.model, inExports: d.in_exports, stale: d.stale, createdAt: d.created_at };
+    out[productIdFor(d.provider, d.supplier_product_id)] = { provider: d.provider, pid: d.supplier_product_id, requestId: d.request_id, content: d.content, flags: d.flags, model: d.model, inExports: d.in_exports, stale: d.stale, createdAt: d.created_at };
   }
   return out;
 }
@@ -103,7 +104,7 @@ export function askBlocker(u: AiUsage, canWrite: boolean): { text: string; link?
 export const MAX_LIMIT_CENTS = 10_000;
 export const LimitInput = z.string().trim().regex(/^\d{1,3}(\.\d{1,2})?$/).transform((v) => Math.round(Number(v) * 100)).pipe(z.number().max(MAX_LIMIT_CENTS));
 
-export interface AiRequestRow { id: string; cj_pid: string; status: string; outcome: string | null; charged_micro: number; reserved_micro: number; input_tokens: number | null; output_tokens: number | null; created_at: string }
+export interface AiRequestRow { id: string; provider: string; supplier_product_id: string; status: string; outcome: string | null; charged_micro: number; reserved_micro: number; input_tokens: number | null; output_tokens: number | null; created_at: string }
 
 const OUTCOME: Record<string, string> = {
   refused: "Claude declined to write copy for this product.",

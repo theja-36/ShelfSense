@@ -1,11 +1,10 @@
 import { z } from "zod";
-import { CjError, SAFE_MESSAGE } from "../cj/errors.js";
-import type { CjClient } from "../cj/client.js";
-import { LIST_V2_POINTS, ShapeError, type ListQuery } from "../cj/schemas.js";
-import { TokenManager, type Ensured } from "../cj/token-manager.js";
 import type { JobRef, QueueDb } from "../db.js";
 import type { Handler } from "../runner.js";
-import { applyCjFailure, bindSecrets, ensureUsable } from "./common.js";
+import type { Access, ListQuery } from "../suppliers/contract.js";
+import { ShapeError, SupplierError } from "../suppliers/errors.js";
+import { forSupplier, type Suppliers } from "../suppliers/set.js";
+import { applySupplierFailure, bindSecrets, ensureUsable } from "./common.js";
 
 /** A page that cannot be understood is tried this many times in total, then dead-lettered (mirrors discovery_fail_page in SQL). */
 export const PAGE_MAX_ATTEMPTS = 3;
@@ -27,8 +26,7 @@ export type DiscoveryParams = z.infer<typeof DiscoveryParams>;
 
 export interface DiscoveryDeps {
   db: QueueDb;
-  cj: CjClient;
-  tokens: TokenManager;
+  suppliers: Suppliers;
   /** Hard stop for the points one run may spend. */
   maxRunPoints: number;
 }
@@ -36,24 +34,25 @@ export interface DiscoveryDeps {
 const fail = (code: string, message: string, retryable = false) => ({ kind: "fail" as const, code, message, retryable });
 
 /**
- * discovery (and scheduled 'saved_search' runs): pages through CJ's product list (50 points per page) and commits each page atomically to the catalog.
+ * discovery (and scheduled 'saved_search' runs): pages through the supplier's product search and commits each page atomically to the catalog.
  *   for every page:  reserve budget -> rate-limit gate + call -> settle -> commit (rows + page item + progress in ONE transaction)
  * Resumable: pages already committed (or dead) are skipped, so a crash/requeue continues where it stopped and never double-counts.
- * A page CJ answers with 200 but in a shape we cannot read is CHARGED (settled) and counted as a failed attempt; after
+ * A page the supplier answers but the adapter cannot read is CHARGED (settled) and counted as a failed attempt; after
  * PAGE_MAX_ATTEMPTS it is dead-lettered and the run moves on. Network/5xx/quota problems refund the reservation and use the
  * normal job retry/backoff (deferrals for quota never burn an attempt).
  */
 export function makeDiscovery(deps: DiscoveryDeps): Handler {
-  return async ({ job, signal, log }) => {
-    const { db, cj, tokens } = deps;
+  return forSupplier(deps.suppliers, async (supplier, { job, signal, log }) => {
+    const { db } = deps;
+    const cost = supplier.costs.page;
     const parsed = DiscoveryParams.safeParse(job.params);
     if (!parsed.success) return fail("bad_params", "This run has invalid settings.");
     const p = parsed.data;
     try {
       const begin = await db.discoveryBegin(job);
-      if (!(await ensureUsable({ db, cj, tokens }, job, begin.connStatus, signal))) return fail("connection_not_active", "This connection is not active. Check it and try again.");
+      if (!(await ensureUsable({ db, supplier }, job, begin.connStatus, signal))) return fail("connection_not_active", "This connection is not active. Check it and try again.");
       const secrets = bindSecrets(db, job);
-      let access: Ensured = await tokens.ensure(job.connectionId, secrets, signal);
+      let access: Access = await supplier.access(job.connectionId, secrets, signal);
       if (access.points) await db.recordPoints(job, access.points);
 
       const planned = p.pages ? [...new Set(p.pages)].sort((a, b) => a - b) : Array.from({ length: p.maxPages }, (_, i) => i + 1);
@@ -77,44 +76,44 @@ export function makeDiscovery(deps: DiscoveryDeps): Handler {
         let attempt = 0;
         while (!pageDone && attempt < PAGE_MAX_ATTEMPTS) {
           signal.throwIfAborted();
-          if (spent + LIST_V2_POINTS > deps.maxRunPoints) return fail("run_points_cap", "This run reached its points limit and stopped. Pages already saved are kept.");
-          const res = await db.reserveBudget(job, LIST_V2_POINTS, `page:${page}`);
-          if (!res.reservationId) return fail("budget_exceeded", "Today’s CJ points limit for this workspace has been reached. It resets at 00:00 UTC. Pages already saved are kept.");
+          if (spent + cost > deps.maxRunPoints) return fail("run_points_cap", "This run reached its points limit and stopped. Pages already saved are kept.");
+          const res = await db.reserveBudget(job, cost, `page:${page}`);
+          if (!res.reservationId) return fail("budget_exceeded", `Today’s ${supplier.name} points limit for this workspace has been reached. It resets at 00:00 UTC. Pages already saved are kept.`);
           let held: string | null = res.reservationId;
           try {
             const q: ListQuery = { page, pageSize: p.pageSize, keyWord: p.keyWord, categoryId: p.categoryId, countryCode: p.countryCode, minPrice: p.minPrice, maxPrice: p.maxPrice, orderBy: p.orderBy };
             let listed;
             try {
-              listed = await cj.listProducts(job.connectionId, access.accessToken, q, signal);
+              listed = await supplier.search(job.connectionId, access.accessToken, q, signal);
             } catch (err) {
               if (err instanceof ShapeError) {
-                // 200 OK in an unreadable shape: CJ charged us
-                await db.settleBudget(job, held, LIST_V2_POINTS); held = null; spent += LIST_V2_POINTS;
+                // answered in an unreadable shape: we were charged
+                await db.settleBudget(job, held, cost); held = null; spent += cost;
                 if (err.points) await db.recordPoints(job, err.points);
                 attempt++;
-                const st = await db.failPage(job, page, "bad_shape", SAFE_MESSAGE.our_bug, LIST_V2_POINTS);
+                const st = await db.failPage(job, page, "bad_shape", supplier.messages.our_bug, cost);
                 log.warn({ page, attempt, status: st }, "page could not be read");
                 if (st === "dead") pageDone = true;
                 continue;
               }
-              if (err instanceof CjError && err.action === "invalid_credentials" && !refreshedToken) {
+              if (err instanceof SupplierError && err.action === "invalid_credentials" && !refreshedToken) {
                 // the cached ACCESS token may simply have been revoked: renew it once before blaming the API key
                 refreshedToken = true;
-                access = await tokens.ensure(job.connectionId, secrets, signal, { force: true });
+                access = await supplier.access(job.connectionId, secrets, signal, { force: true });
                 continue;                                                   // finally{} releases this reservation; the retry reserves again
               }
               throw err;
             }
-            await db.settleBudget(job, held, LIST_V2_POINTS); held = null; spent += LIST_V2_POINTS;
+            await db.settleBudget(job, held, cost); held = null; spent += cost;
             if (listed.points) await db.recordPoints(job, listed.points);
             const planNow = listed.total !== undefined ? Math.min(planned.length, Math.max(1, Math.ceil(listed.total / p.pageSize))) : pagesPlanned;
             pagesPlanned = p.pages ? planned.length : planNow;
-            const c = await db.commitPage(job, page, pagesPlanned, LIST_V2_POINTS, listed.rows);
+            const c = await db.commitPage(job, page, pagesPlanned, cost, listed.rows);
             committed++; newRows += c.inserted;
             log.info({ page, seen: listed.rows.length, inserted: c.inserted, updated: c.updated, unchanged: c.unchanged, rejected: c.rejected + listed.rejected }, "page saved");
             pageDone = true;
             if (listed.rows.length === 0 || (listed.total !== undefined && page * p.pageSize >= listed.total)) {
-              // the end of CJ's results: later planned pages would be empty (and still cost points)
+              // the end of the results: later planned pages would be empty (and still cost points)
               return { kind: "complete" };
             }
           } finally {
@@ -126,8 +125,8 @@ export function makeDiscovery(deps: DiscoveryDeps): Handler {
       return { kind: "complete" };
     } catch (err) {
       // a rejected request is about OUR filters, not about the connection: never mark the connection as broken for it
-      if (err instanceof CjError && err.action === "our_bug") return fail("cj_rejected", "CJ rejected this search. Check the filters and try again.");
-      return applyCjFailure(db, job as JobRef, err);
+      if (err instanceof SupplierError && err.action === "our_bug") return fail("supplier_rejected", `${supplier.name} rejected this search. Check the filters and try again.`);
+      return applySupplierFailure(supplier, db, job as JobRef, err);
     }
-  };
+  });
 }

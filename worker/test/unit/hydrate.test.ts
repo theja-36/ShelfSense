@@ -7,7 +7,7 @@ import { CjLimiter } from "../../src/limits/rate-limiter.js";
 import type { ClaimedJob } from "../../src/db.js";
 import type { HandlerCtx, Outcome } from "../../src/runner.js";
 import { startMockCj, type MockCj } from "../mock-cj/server.js";
-import { FakeClock, FakeDb, JOB, captureLogger } from "./helpers.js";
+import { FakeClock, FakeDb, JOB, captureLogger, cjOnly } from "./helpers.js";
 
 const env = (data: unknown) => EnvelopeSchema.parse({ code: 200, result: true, data, pointsInfo: { usedToday: 1010, remaining: 48990, total: 50000 } });
 const variant = (over: Record<string, unknown> = {}) => ({
@@ -22,7 +22,7 @@ describe("mapProductDetail (every shape assumption about product/query lives in 
     expect(r.points).toEqual({ used: 1010, remaining: 48990, total: 50000 });
     expect(r.detail).toMatchObject({ weightG: 120, packageWeightG: 180, description: "<p>Hello</p>", images: ["https://img.example/1.jpg", "https://img.example/3.jpg"] });
     expect(r.detail.variants[0]).toMatchObject({ vid: "V1", sku: "S-1", key: "Blue-S", sellPrice: 2.5, weightG: 100, lengthMm: 120, widthMm: 80, heightMm: 20 });
-    expect(r.detail.variants[0]!.inventories).toEqual([{ country: "CN", total: 5, cj: undefined, factory: undefined }, { country: "US", total: 100, cj: 60, factory: 40 }]);
+    expect(r.detail.variants[0]!.inventories).toEqual([{ country: "CN", total: 5, supplier: undefined, factory: undefined }, { country: "US", total: 100, supplier: 60, factory: 40 }]);
     expect(r.rejected).toBe(0);
   });
   it("images may also be a plain array or a comma list; duplicates and non-https are dropped", () => {
@@ -42,7 +42,7 @@ describe("mapProductDetail (every shape assumption about product/query lives in 
   it("rejects variants without a usable id instead of failing the product; ignores stock rows with a bad country", () => {
     const r = mapProductDetail(env({ ...data, variants: [variant({ vid: "" }), 7, variant({ vid: "bad id!" }), variant({ vid: "OK", inventories: [{ countryCode: "USA", totalInventory: 1 }, { countryCode: "de", totalInventory: 2 }, null] })] }), "P-1");
     expect(r.rejected).toBe(3); expect(r.detail.variants).toHaveLength(1);
-    expect(r.detail.variants[0]!.inventories).toEqual([{ country: "DE", total: 2, cj: undefined, factory: undefined }]);
+    expect(r.detail.variants[0]!.inventories).toEqual([{ country: "DE", total: 2, supplier: undefined, factory: undefined }]);
   });
   it("the output order does not depend on the order CJ sent (a stable content hash means unchanged products are not rewritten)", () => {
     const a = mapProductDetail(env({ ...data, variants: [variant({ vid: "B" }), variant({ vid: "A", inventories: [{ countryCode: "US", totalInventory: 1 }, { countryCode: "CN", totalInventory: 2 }] })] }), "P-1").detail;
@@ -82,10 +82,10 @@ function rig(over: { pids?: string[]; marker?: string; maxRunPoints?: number } =
   db.secrets.api_key = keyFor(over.marker ?? "mockok");
   const cj = new CjClient({ baseUrl: mock.url, limiter: new CjLimiter({ nodeRps: 100, authRps: 100, connRps: 100 }, new FakeClock()), timeoutMs: 1500, log: lg.log });
   const tokens = new TokenManager(cj);
-  const job: ClaimedJob = { ...JOB, kind: "hydrate", params: { pids: over.pids ?? PIDS } };
+  const job: ClaimedJob = { ...JOB, kind: "hydrate", params: { _provider: "cj", pids: over.pids ?? PIDS } };
   const ac = new AbortController();
   const ctx = (): HandlerCtx => ({ job, signal: ac.signal, log: lg.log });
-  const run = (): Promise<Outcome> => makeHydrate({ db, cj, tokens, maxRunPoints: over.maxRunPoints ?? 500 })(ctx());
+  const run = (): Promise<Outcome> => makeHydrate({ db, suppliers: cjOnly(cj, tokens), maxRunPoints: over.maxRunPoints ?? 500 })(ctx());
   return { db, lg, job, ac, run };
 }
 const detailCalls = () => mock.stats().calls.filter((c) => c.path === "/product/query").length;
@@ -165,12 +165,12 @@ describe("hydrate job against the mock CJ", () => {
   });
   it("a 503 refunds the hold and retries the whole job with backoff (attempt burned)", async () => {
     const r = rig({ marker: "mockdetail503" });
-    expect(await r.run()).toMatchObject({ kind: "fail", code: "cj_unavailable", retryable: true, burnAttempt: true });
+    expect(await r.run()).toMatchObject({ kind: "fail", code: "supplier_unavailable", retryable: true, burnAttempt: true });
     expect(r.db.of("releaseReservation")).toHaveLength(1); expect(r.db.of("settleBudget")).toHaveLength(0); expect(r.db.of("commitProduct")).toHaveLength(0);
   });
   it("a request CJ rejects (HTTP 400) fails the run but does NOT mark the connection as broken", async () => {
     const r = rig({ marker: "mockdetailbad400" });
-    expect(await r.run()).toMatchObject({ kind: "fail", code: "cj_rejected", retryable: false });
+    expect(await r.run()).toMatchObject({ kind: "fail", code: "supplier_rejected", retryable: false });
     expect(r.db.of("setStatus")).toHaveLength(0); expect(r.db.of("releaseReservation")).toHaveLength(1);
   });
   it("an access token CJ no longer accepts is renewed once, then the product is retried (the API key is not blamed)", async () => {

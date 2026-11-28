@@ -39,8 +39,8 @@ atexit.register(lambda: cleanup())
 cleanup()
 N_SINGLE, N_PAIRS = 40, 10
 psql(f"""
-create role cj_worker_cc1 nologin in role cj_worker;
-create role cj_worker_cc2 nologin in role cj_worker;
+create role cj_worker_cc1 nologin in role sync_worker;
+create role cj_worker_cc2 nologin in role sync_worker;
 grant cj_worker_cc1 to postgres with set true; grant cj_worker_cc2 to postgres with set true;
 create schema cc_test;
 create table cc_test.ledger (id bigserial primary key, job uuid not null, conn uuid not null, kind text not null, node text not null, runner text not null, token uuid not null, claimed_at timestamptz not null default clock_timestamp());

@@ -9,6 +9,8 @@ import { activityLabel, dayLabel, hasHistory, num, receiptText, recentDays, used
 import { refreshPointsPerDay } from "@/lib/updates/updates";
 import { SCHEDULED_SHARE_PCT, SEARCH_LABEL, savedParams, scheduledShare, searchPointsPerDay } from "@/lib/searches/searches";
 import { createClient } from "@/lib/supabase/server";
+import { DEFAULT_SUPPLIER } from "@/lib/suppliers/registry";
+import { POINTS_PER_PAGE } from "@/lib/sync/sync";
 import { getSession } from "@/lib/workspace";
 
 export const metadata = { title: "Usage" };
@@ -31,16 +33,17 @@ export default async function UsagePage() {
 
   const supabase = await createClient();
   const ws = session.workspace.id;
+  const supplier = DEFAULT_SUPPLIER;
   const canManage = session.role === "owner" || session.role === "admin";
   const [statusRes, daysRes, breakdownRes, receiptsRes, conn, trackedCount, live, searchesRes] = await Promise.all([
-    supabase.rpc("budget_status", { p_workspace: ws }),
-    supabase.from("budget_usage").select("period_key, used, reserved, limit_snapshot").eq("workspace_id", ws).order("period_key", { ascending: false }).limit(14),
-    supabase.rpc("budget_breakdown", { p_workspace: ws }),
-    supabase.rpc("budget_receipts", { p_workspace: ws, p_limit: 100 }),
-    supabase.from("connections").select("id, refresh_every_hours").eq("workspace_id", ws).eq("provider", "cj").neq("status", "disconnected").limit(1).maybeSingle(),
-    supabase.from("catalog_tracked").select("cj_pid", { count: "exact", head: true }).eq("workspace_id", ws).eq("active", true),
+    supabase.rpc("budget_status", { p_workspace: ws, p_provider: supplier.key }),
+    supabase.from("budget_usage").select("period_key, used, reserved, limit_snapshot").eq("workspace_id", ws).eq("pool", supplier.key).order("period_key", { ascending: false }).limit(14),
+    supabase.rpc("budget_breakdown", { p_workspace: ws, p_provider: supplier.key }),
+    supabase.rpc("budget_receipts", { p_workspace: ws, p_provider: supplier.key, p_limit: 100 }),
+    supabase.from("connections").select("id, refresh_every_hours").eq("workspace_id", ws).eq("provider", supplier.key).neq("status", "disconnected").limit(1).maybeSingle(),
+    supabase.from("catalog_tracked").select("supplier_product_id", { count: "exact", head: true }).eq("workspace_id", ws).eq("provider", supplier.key).eq("active", true),
     supabase.from("sync_jobs").select("id").eq("workspace_id", ws).in("status", ["queued", "running"]).limit(1),
-    supabase.from("saved_searches").select("id, name, params, every_hours").eq("workspace_id", ws).not("every_hours", "is", null).order("created_at").order("name"),
+    supabase.from("saved_searches").select("id, name, params, every_hours").eq("workspace_id", ws).eq("provider", supplier.key).not("every_hours", "is", null).order("created_at").order("name"),
   ]);
   const b = (statusRes.data?.[0] ?? null) as BudgetStatus | null;
   const failed = !!(statusRes.error || daysRes.error || breakdownRes.error || receiptsRes.error || searchesRes.error) || !b;
@@ -98,19 +101,19 @@ export default async function UsagePage() {
               <Figure label="Can still use" value={num(b.remaining)} />
             </dl>
             <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              {connected ? <>The limit is {b.share_pct} % of {num(b.cj_total ?? 50000)} CJ points{b.cj_total === null ? " (assumed until CJ reports your total)" : ""}. </> : null}
+              {connected ? <>The limit is {b.share_pct} % of {num(b.supplier_total ?? supplier.dailyPoints)} CJ points{b.supplier_total === null ? " (assumed until CJ reports your total)" : ""}. </> : null}
               {tighter ? "Right now the reserve for your other tools is the tighter limit. " : ""}Resets at {utcWhen(b.resets_at, b.period_key)}.
             </p>
           </div>
 
           <div className="surface p-5">
             <h2 className="text-sm font-medium text-muted-foreground">What CJ last reported</h2>
-            {b.cj_seen_at && b.cj_remaining !== null ? (
+            {b.supplier_seen_at && b.supplier_remaining !== null ? (
               <>
-                <p className="tabular mt-1 text-2xl font-semibold">{num(b.cj_remaining)} <span className="text-sm font-normal text-muted-foreground">points left{b.cj_total !== null ? ` of ${num(b.cj_total)}` : ""}</span></p>
+                <p className="tabular mt-1 text-2xl font-semibold">{num(b.supplier_remaining)} <span className="text-sm font-normal text-muted-foreground">points left{b.supplier_total !== null ? ` of ${num(b.supplier_total)}` : ""}</span></p>
                 <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                  <Figure label="Used today, all your tools" value={b.cj_used_today === null ? "unknown" : num(b.cj_used_today)} />
-                  <Figure label="Reported" value={utcWhen(b.cj_seen_at, b.period_key)} />
+                  <Figure label="Used today, all your tools" value={b.supplier_used_today === null ? "unknown" : num(b.supplier_used_today)} />
+                  <Figure label="Reported" value={utcWhen(b.supplier_seen_at, b.period_key)} />
                 </dl>
               </>
             ) : <p className="mt-1 text-sm">Nothing reported yet.</p>}
@@ -157,7 +160,7 @@ export default async function UsagePage() {
             </>
           )}
           <p className={`mt-2 max-w-2xl text-xs leading-relaxed ${searchPerDay > share ? "text-[var(--score-mid)]" : "text-muted-foreground"}`}>
-            These are estimates at 50 points per page, per run; a search with fewer results uses less. Scheduled searches together may use up to {SCHEDULED_SHARE_PCT} % of your daily limit ({num(share)} points today){searchPerDay > share ? ", so some runs will wait" : ""}. What they actually spend is listed as “Scheduled searches” below. <Link href="/app/sync" className="font-medium text-primary hover:underline">Change on Sync</Link>
+            These are estimates at {POINTS_PER_PAGE} points per page, per run; a search with fewer results uses less. Scheduled searches together may use up to {SCHEDULED_SHARE_PCT} % of your daily limit ({num(share)} points today){searchPerDay > share ? ", so some runs will wait" : ""}. What they actually spend is listed as “Scheduled searches” below. <Link href="/app/sync" className="font-medium text-primary hover:underline">Change on Sync</Link>
           </p>
         </section>
 

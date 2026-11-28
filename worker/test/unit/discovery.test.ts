@@ -7,7 +7,7 @@ import { CjLimiter } from "../../src/limits/rate-limiter.js";
 import type { ClaimedJob } from "../../src/db.js";
 import type { HandlerCtx, Outcome } from "../../src/runner.js";
 import { startMockCj, type MockCj } from "../mock-cj/server.js";
-import { FakeClock, FakeDb, JOB, captureLogger } from "./helpers.js";
+import { FakeClock, FakeDb, JOB, captureLogger, cjOnly } from "./helpers.js";
 
 const env = (data: unknown) => EnvelopeSchema.parse({ code: 200, result: true, data, pointsInfo: { usedToday: 1050, remaining: 48950, total: 50000 } });
 
@@ -16,7 +16,7 @@ describe("mapListV2 (every shape assumption about product/listV2 lives in cj/sch
   it("reads rows nested under data.content[].productList, with ranges, string numbers and 0/1 booleans", () => {
     const r = mapListV2(env({ total: "250", content: [{ productList: [row] }] }));
     expect(r.total).toBe(250); expect(r.rejected).toBe(0); expect(r.points).toEqual({ used: 1050, remaining: 48950, total: 50000 });
-    expect(r.rows[0]).toMatchObject({ pid: "P-1", title: "Phone case", sellPriceMin: 5.8, sellPriceMax: 7.2, nowPrice: 6.1, discountRate: 15, isVideo: true, listedCount: 12, categoryPath: "Home > Cases", cjStatus: "3", deliveryCycle: "3-5" });
+    expect(r.rows[0]).toMatchObject({ pid: "P-1", title: "Phone case", sellPriceMin: 5.8, sellPriceMax: 7.2, nowPrice: 6.1, discountRate: 15, isVideo: true, listedCount: 12, categoryPath: "Home > Cases", status: "3", deliveryCycle: "3-5" });
   });
   it("also accepts a flat list, `list`/`records`, and totalRecords", () => {
     expect(mapListV2(env([row])).rows).toHaveLength(1);
@@ -58,10 +58,10 @@ function rig(over: { params?: Record<string, unknown>; marker?: string; maxRunPo
   db.secrets.api_key = keyFor(over.marker ?? "mockok");
   const cj = new CjClient({ baseUrl: mock.url, limiter: new CjLimiter({ nodeRps: 100, authRps: 100, connRps: 100 }, new FakeClock()), timeoutMs: 1500, log: lg.log });
   const tokens = new TokenManager(cj);
-  const job: ClaimedJob = { ...JOB, kind: "discovery", params: { keyWord: "watch", maxPages: 2, pageSize: 20, ...(over.params ?? {}) } };
+  const job: ClaimedJob = { ...JOB, kind: "discovery", params: { _provider: "cj", keyWord: "watch", maxPages: 2, pageSize: 20, ...(over.params ?? {}) } };
   const ac = new AbortController();
   const ctx = (): HandlerCtx => ({ job, signal: ac.signal, log: lg.log });
-  const run = (): Promise<Outcome> => makeDiscovery({ db, cj, tokens, maxRunPoints: over.maxRunPoints ?? 500 })(ctx());
+  const run = (): Promise<Outcome> => makeDiscovery({ db, suppliers: cjOnly(cj, tokens), maxRunPoints: over.maxRunPoints ?? 500 })(ctx());
   return { db, lg, job, ac, run };
 }
 const listCalls = () => mock.stats().calls.filter((c) => c.path === "/product/listV2").length;
@@ -148,12 +148,12 @@ describe("discovery job against the mock CJ", () => {
   });
   it("a 503 refunds the hold and retries the whole job with backoff (attempt burned)", async () => {
     const r = rig({ marker: "mocklist503" });
-    expect(await r.run()).toMatchObject({ kind: "fail", code: "cj_unavailable", retryable: true, burnAttempt: true });
+    expect(await r.run()).toMatchObject({ kind: "fail", code: "supplier_unavailable", retryable: true, burnAttempt: true });
     expect(r.db.of("releaseReservation")).toHaveLength(1); expect(r.db.of("settleBudget")).toHaveLength(0);
   });
   it("a request CJ rejects (HTTP 400) fails the run but does NOT mark the connection as broken", async () => {
     const r = rig({ marker: "mocklistbad400" });
-    expect(await r.run()).toMatchObject({ kind: "fail", code: "cj_rejected", retryable: false });
+    expect(await r.run()).toMatchObject({ kind: "fail", code: "supplier_rejected", retryable: false });
     expect(r.db.of("setStatus")).toHaveLength(0);
     expect(r.db.of("releaseReservation")).toHaveLength(1);
   });

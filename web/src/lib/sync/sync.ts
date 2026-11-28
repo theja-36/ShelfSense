@@ -3,9 +3,10 @@
  * (public._discovery_params clamps again); these only give friendly messages and typed defaults.
  */
 import { z } from "zod";
+import { DEFAULT_SUPPLIER } from "../suppliers/registry";
 
 export const MAX_PAGES = 5;
-export const POINTS_PER_PAGE = 50;           // CJ listV2 cost, mirrored from the worker (documented table cost)
+export const POINTS_PER_PAGE = DEFAULT_SUPPLIER.costs.page;   // checked against the engine and the database by a test
 export const PAGE_SIZES = [20, 50, 100] as const;
 
 const optText = (max: number) => z.string().transform((s) => s.trim()).pipe(z.string().max(max, `Use at most ${max} characters.`)).optional();
@@ -63,7 +64,7 @@ function waitingFor(code: string | null | undefined): string {
   switch (code) {
     case "budget_exceeded": return "Waiting for CJ’s points to reset.";
     case "ip_limit": return "CJ hasn’t allowed access from our server address yet. We’ll try again by ourselves.";
-    case "cj_unavailable": return "CJ couldn’t be reached. We’ll try again shortly.";
+    case "supplier_unavailable": return "CJ couldn’t be reached. We’ll try again shortly.";
     case "rate_limit": case "quota": return "CJ asked us to wait. We’ll try again shortly.";
     default: return "A worker will pick this up in a moment.";
   }
@@ -73,10 +74,10 @@ export function failureText(code: string | null | undefined): string {
   switch (code) {
     case "budget_exceeded": return "This run stopped at today’s CJ points limit. What was already saved is kept. Usage shows why; it resets at 00:00 UTC.";
     case "run_points_cap": return "The run reached its points limit and stopped. What was already saved is kept.";
-    case "cj_rejected": return "CJ rejected this search. Check the filters and try again.";
+    case "supplier_rejected": return "CJ rejected this search. Check the filters and try again.";
     case "invalid_credentials": return "CJ rejected your key. Replace it in Settings → Integrations.";
     case "connection_not_active": return "Your CJ connection isn’t active. Check it in Settings → Integrations.";
-    case "cj_unavailable": case "network": return "CJ couldn’t be reached. Try again in a few minutes.";
+    case "supplier_unavailable": case "network": return "CJ couldn’t be reached. Try again in a few minutes.";
     case "ip_limit": return "CJ didn’t allow access from our server address. Try again later.";
     case "rate_limit": case "quota": return "CJ kept asking us to wait. Try again later.";
     case "cancelled": return "This run was stopped.";
@@ -91,12 +92,12 @@ export function itemText(code: string | null | undefined): string {
     case "budget_exceeded": return "Stopped by the daily points limit.";
     case "not_found": return "CJ no longer lists this product.";
     case "run_points_cap": return "The run reached its points limit first.";
-    case "cj_unavailable": case "network": return "CJ couldn’t be reached.";
+    case "supplier_unavailable": case "network": return "CJ couldn’t be reached.";
     case "ip_limit": return "CJ didn’t allow access from our server address.";
     case "rate_limit": case "quota": return "CJ asked us to wait.";
     case "invalid_credentials": case "token_expired": return "CJ rejected your key.";
     case "connection_not_active": return "Your CJ connection wasn’t active.";
-    case "cj_rejected": return "CJ rejected the request.";
+    case "supplier_rejected": return "CJ rejected the request.";
     case "lease_expired": return "The sync engine stopped responding.";
     default: return "This couldn’t be fetched.";
   }

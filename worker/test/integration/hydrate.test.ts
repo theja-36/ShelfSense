@@ -51,11 +51,11 @@ describe("hydrate (real Postgres, real worker role, mock CJ)", () => {
     expect((p!.image_urls as string[]).length).toBe(3); expect(p!.detail_hash).toMatch(/^[0-9a-f]{64}$/); expect(p!.hydrated_job).toBe(jobId);
     const vs = await variantsOf(c.workspaceId, pid(7));
     expect(vs).toHaveLength(nVariants(7));
-    expect(vs[0]).toMatchObject({ cj_vid: "V-0007-1", sku: "CJ-SKU-0007-1", variant_key: "Blue-S", length_mm: "120.00" });
+    expect(vs[0]).toMatchObject({ supplier_variant_id: "V-0007-1", sku: "CJ-SKU-0007-1", variant_key: "Blue-S", length_mm: "120.00" });
     expect(vs[2]!.variant_key).toBe("Green L");                                              // the tab in "Green\tL" is gone
     const inv = await inventoryOf(c.workspaceId, pid(7));
     expect(inv).toHaveLength(nVariants(7) * 2);
-    expect(inv[0]).toMatchObject({ country_code: "CN" }); expect(inv[1]).toMatchObject({ country_code: "US", total_inventory: 107, cj_inventory: 60, factory_inventory: 47 });
+    expect(inv[0]).toMatchObject({ country_code: "CN" }); expect(inv[1]).toMatchObject({ country_code: "US", total_inventory: 107, supplier_inventory: 60, factory_inventory: 47 });
     expect(await variantCount(c.workspaceId)).toBe(nVariants(3) + nVariants(7) + nVariants(14));
     expect(await usageOf(c.workspaceId)).toMatchObject({ used: 80, reserved: 0 });          // 50 discovery + 30 hydrate
     expect(await ledgerBalanced(c.workspaceId)).toBe(true);
@@ -147,8 +147,8 @@ describe("hydrate (real Postgres, real worker role, mock CJ)", () => {
   it("a 503 refunds the hold, saves nothing and retries the job later; the connection stays active", async () => {
     const c = await seeded("mockdetail503");
     const jobId = await hydrateAs(c, [pid(1)]);
-    const j = await waitFor("first 503 handled", async () => { const x = await jobById(jobId); return x.status === "queued" && x.error_code === "cj_unavailable" ? x : null; });
-    expect(j).toMatchObject({ attempts: 1, error_code: "cj_unavailable" });
+    const j = await waitFor("first 503 handled", async () => { const x = await jobById(jobId); return x.status === "queued" && x.error_code === "supplier_unavailable" ? x : null; });
+    expect(j).toMatchObject({ attempts: 1, error_code: "supplier_unavailable" });
     expect(await variantCount(c.workspaceId)).toBe(0);
     expect(await usageOf(c.workspaceId)).toMatchObject({ used: 50, reserved: 0 });          // only the discovery page: failed calls cost nothing
     expect((await connOf(c.connectionId))!.status).toBe("active");
@@ -158,7 +158,7 @@ describe("hydrate (real Postgres, real worker role, mock CJ)", () => {
   it("a request CJ rejects (HTTP 400) fails the run but the CONNECTION stays active", async () => {
     const c = await seeded("mockdetailbad400");
     const job = await jobStatusIs(await hydrateAs(c, [pid(1)]), "failed");
-    expect(job.error_code).toBe("cj_rejected");
+    expect(job.error_code).toBe("supplier_rejected");
     expect((await connOf(c.connectionId))!.status).toBe("active");
     expect(await usageOf(c.workspaceId)).toMatchObject({ used: 50, reserved: 0 }); expect(await ledgerBalanced(c.workspaceId)).toBe(true);
   });
@@ -207,7 +207,7 @@ describe("hydrate (real Postgres, real worker role, mock CJ)", () => {
 
   it("selection: a member shortlists products and the shortlist is read back under RLS", async () => {
     const c = await seeded("mockok");
-    expect((await callAs(c.userId, "catalog_selection_set", [c.workspaceId, pid(1), true], ["uuid", "text", "boolean"]))!.catalog_selection_set).toBe(true);
+    expect((await callAs(c.userId, "catalog_selection_set", [c.workspaceId, "cj", pid(1), true], ["uuid", "text", "text", "boolean"]))!.catalog_selection_set).toBe(true);
     const rows = await admin<{ n: string }[]>`select count(*)::text n from public.catalog_selections where workspace_id = ${c.workspaceId}`;
     expect(Number(rows[0]!.n)).toBe(1);
   });

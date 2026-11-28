@@ -6,6 +6,7 @@ import { ClearSelectionButton, HydrateSelectedButton, SelectToggle, TrackSelecte
 import { PAGE_SIZE, SORTS, hrefFor, likeTerm, pageCount, parseQuery, priceText, rangeFor, MAX_SELECTION, MAX_TRACKED } from "@/lib/catalog/catalog";
 import { BudgetBanner } from "@/components/budget/budget-banner";
 import type { BudgetStatus } from "@/lib/budget/budget";
+import { DEFAULT_SUPPLIER, productIdFor } from "@/lib/suppliers/registry";
 import { createClient } from "@/lib/supabase/server";
 import { getSession } from "@/lib/workspace";
 import { Button } from "@/components/ui/button";
@@ -15,8 +16,8 @@ import { Label } from "@/components/ui/label";
 export const metadata = { title: "Catalog" };
 
 const NATIVE_SELECT = "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
-const COLS = "cj_pid, title, category_path, sell_price_min, sell_price_max, currency, supplier_name, availability, hydrated_at, list_synced_at";
-interface Row { cj_pid: string; title: string; category_path: string | null; sell_price_min: number | null; sell_price_max: number | null; currency: string; supplier_name: string | null; availability: string; hydrated_at: string | null; list_synced_at: string }
+const COLS = "provider, supplier_product_id, title, category_path, sell_price_min, sell_price_max, currency, supplier_name, availability, hydrated_at, list_synced_at";
+interface Row { provider: string; supplier_product_id: string; title: string; category_path: string | null; sell_price_min: number | null; sell_price_max: number | null; currency: string; supplier_name: string | null; availability: string; hydrated_at: string | null; list_synced_at: string }
 
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await getSession();
@@ -36,14 +37,15 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   const q = parseQuery(await searchParams);
   const supabase = await createClient();
   const ws = session.workspace.id;
+  const supplier = DEFAULT_SUPPLIER;
   const canEdit = session.role !== "viewer";
 
   // at most MAX_TRACKED rows, so the "tracked only" filter can pass the ids straight to the product query
-  const trackedRes = await supabase.from("catalog_tracked").select("cj_pid").eq("workspace_id", ws).eq("active", true).limit(MAX_TRACKED);
-  const tracked = new Set((trackedRes.data ?? []).map((r) => r.cj_pid));
+  const trackedRes = await supabase.from("catalog_tracked").select("supplier_product_id").eq("workspace_id", ws).eq("provider", supplier.key).eq("active", true).limit(MAX_TRACKED);
+  const tracked = new Set((trackedRes.data ?? []).map((r) => r.supplier_product_id));
 
-  const inPipelineRes = await supabase.from("pipeline_items").select("cj_pid").eq("workspace_id", ws).limit(MAX_SELECTION);
-  const inPipeline = new Set((inPipelineRes.data ?? []).map((r) => r.cj_pid));
+  const inPipelineRes = await supabase.from("pipeline_items").select("supplier_product_id").eq("workspace_id", ws).eq("provider", supplier.key).limit(MAX_SELECTION);
+  const inPipeline = new Set((inPipelineRes.data ?? []).map((r) => r.supplier_product_id));
 
   const filtered$ = <T extends { in: (c: string, v: string[]) => T; ilike: (c: string, v: string) => T; gte: (c: string, v: number) => T; lte: (c: string, v: number) => T; not: (c: string, op: string, v: null) => T; is: (c: string, v: null) => T; eq: (c: string, v: string) => T }>(qb: T): T => {
     if (q.run) qb = qb.eq("first_seen_job", q.run);
@@ -53,27 +55,27 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
     if (q.max !== undefined) qb = qb.lte("sell_price_min", q.max);
     if (q.hydrated === "yes") qb = qb.not("hydrated_at", "is", null);
     if (q.hydrated === "no") qb = qb.is("hydrated_at", null);
-    if (q.tracked === "yes") qb = qb.in("cj_pid", [...tracked]);
+    if (q.tracked === "yes") qb = qb.in("supplier_product_id", [...tracked]);
     return qb;
   };
-  const qb = filtered$(supabase.from("catalog_products").select(COLS, { count: "exact" }).eq("workspace_id", ws));
+  const qb = filtered$(supabase.from("catalog_products").select(COLS, { count: "exact" }).eq("workspace_id", ws).eq("provider", supplier.key));
   const sort = SORTS[q.sort];
   const [from, to] = rangeFor(q.page);
   const [res, conn, selRes, nodes, budget] = await Promise.all([
-    qb.order(sort.column, { ascending: sort.ascending, nullsFirst: false }).order("cj_pid").range(from, to),
-    supabase.from("connections").select("id, status").eq("workspace_id", ws).eq("provider", "cj").neq("status", "disconnected").limit(1).maybeSingle(),
-    supabase.from("catalog_selections").select("cj_pid").eq("workspace_id", ws).limit(MAX_SELECTION),
+    qb.order(sort.column, { ascending: sort.ascending, nullsFirst: false }).order("supplier_product_id").range(from, to),
+    supabase.from("connections").select("id, status").eq("workspace_id", ws).eq("provider", supplier.key).neq("status", "disconnected").limit(1).maybeSingle(),
+    supabase.from("catalog_selections").select("supplier_product_id").eq("workspace_id", ws).eq("provider", supplier.key).limit(MAX_SELECTION),
     supabase.from("sync_jobs").select("id").eq("workspace_id", ws).eq("kind", "hydrate").in("status", ["queued", "running"]).limit(1),
-    supabase.rpc("budget_status", { p_workspace: ws }),
+    supabase.rpc("budget_status", { p_workspace: ws, p_provider: supplier.key }),
   ]);
   const rows = (res.data ?? []) as Row[];
   // a page past the last one comes back as an error without a count: count separately so the message is right
   const beyond = res.error?.code === "PGRST103";
-  const total = beyond ? ((await filtered$(supabase.from("catalog_products").select("id", { count: "exact", head: true }).eq("workspace_id", ws))).count ?? 0) : (res.count ?? 0);
+  const total = beyond ? ((await filtered$(supabase.from("catalog_products").select("id", { count: "exact", head: true }).eq("workspace_id", ws).eq("provider", supplier.key))).count ?? 0) : (res.count ?? 0);
   const pages = pageCount(total);
-  const selected = new Set((selRes.data ?? []).map((r) => r.cj_pid));
+  const selected = new Set((selRes.data ?? []).map((r) => r.supplier_product_id));
   const selectedPending = selRes.data && selRes.data.length
-    ? ((await supabase.from("catalog_products").select("id", { count: "exact", head: true }).eq("workspace_id", ws).in("cj_pid", [...selected]).is("hydrated_at", null)).count ?? 0)
+    ? ((await supabase.from("catalog_products").select("id", { count: "exact", head: true }).eq("workspace_id", ws).eq("provider", supplier.key).in("supplier_product_id", [...selected]).is("hydrated_at", null)).count ?? 0)
     : 0;
   const loadFailed = !!(res.error && !beyond);
   const filtered = !!(q.q || q.category || q.min !== undefined || q.max !== undefined || q.hydrated || q.tracked || q.run);
@@ -120,11 +122,11 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
           {canEdit && selected.size > 0 && (
             <section className="surface flex flex-wrap items-center gap-x-4 gap-y-2 p-3" aria-label="Your shortlist">
               <p className="text-sm"><span className="tabular font-semibold">{selected.size}</span> selected <span className="text-xs text-muted-foreground">(up to {MAX_SELECTION})</span></p>
-              {cj ? <HydrateSelectedButton connectionId={cj.id} pending={selectedPending} disabledReason={hydrateBlocked} /> : <span className="text-xs text-muted-foreground">{hydrateBlocked}</span>}
+              {cj ? <HydrateSelectedButton connectionId={cj.id} provider={supplier.key} pending={selectedPending} disabledReason={hydrateBlocked} /> : <span className="text-xs text-muted-foreground">{hydrateBlocked}</span>}
               {hydrateBlocked && cj && <span className="text-xs text-muted-foreground">{hydrateBlocked}</span>}
-              <SendSelectedButton />
-              <TrackSelectedButton tracked />
-              {[...selected].some((pid) => tracked.has(pid)) && <TrackSelectedButton tracked={false} />}
+              <SendSelectedButton provider={supplier.key} />
+              <TrackSelectedButton provider={supplier.key} tracked />
+              {[...selected].some((pid) => tracked.has(pid)) && <TrackSelectedButton provider={supplier.key} tracked={false} />}
               <div className="ml-auto"><ClearSelectionButton /></div>
             </section>
           )}
@@ -147,13 +149,13 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
                   </tr></thead>
                   <tbody className="divide-y">
                     {rows.map((p) => (
-                      <tr key={p.cj_pid}>
-                        <td className="max-w-[24rem] px-5 py-2"><Link href={`/app/catalog/${encodeURIComponent(p.cj_pid)}`} className="block truncate font-medium hover:text-primary hover:underline" title={p.title}>{p.title}</Link>
-                          <span className="text-xs text-muted-foreground">{p.supplier_name ?? p.cj_pid}{p.availability === "unavailable" ? " · no longer listed by CJ" : ""}{tracked.has(p.cj_pid) ? <span className="font-medium text-primary"> · Tracked</span> : null}{inPipeline.has(p.cj_pid) ? <span className="font-medium text-primary"> · In pipeline</span> : null}</span></td>
+                      <tr key={p.supplier_product_id}>
+                        <td className="max-w-[24rem] px-5 py-2"><Link href={`/app/catalog/${encodeURIComponent(productIdFor(p.provider, p.supplier_product_id))}`} className="block truncate font-medium hover:text-primary hover:underline" title={p.title}>{p.title}</Link>
+                          <span className="text-xs text-muted-foreground">{p.supplier_name ?? p.supplier_product_id}{p.availability === "unavailable" ? " · no longer listed by CJ" : ""}{tracked.has(p.supplier_product_id) ? <span className="font-medium text-primary"> · Tracked</span> : null}{inPipeline.has(p.supplier_product_id) ? <span className="font-medium text-primary"> · In pipeline</span> : null}</span></td>
                         <td className="max-w-[14rem] truncate px-3 py-2 text-muted-foreground">{p.category_path ?? "—"}</td>
                         <td className="tabular whitespace-nowrap px-3 py-2">{priceText(p.sell_price_min, p.sell_price_max, p.currency)}</td>
                         <td className="whitespace-nowrap px-3 py-2 text-xs">{p.hydrated_at ? <span className="text-[var(--score-great)]">Loaded</span> : <span className="text-muted-foreground">Not loaded</span>}</td>
-                        {canEdit && <td className="whitespace-nowrap px-5 py-2 text-right"><SelectToggle pid={p.cj_pid} selected={selected.has(p.cj_pid)} title={p.title} /></td>}
+                        {canEdit && <td className="whitespace-nowrap px-5 py-2 text-right"><SelectToggle provider={p.provider} pid={p.supplier_product_id} selected={selected.has(p.supplier_product_id)} title={p.title} /></td>}
                       </tr>
                     ))}
                   </tbody>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, Cpu } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
-import { ConnectionCard, type ActivityRow, type ConnectionRow } from "@/components/integrations/connection-card";
+import { CARD_PROVIDERS, ConnectionCard, type ActivityRow, type ConnectionRow } from "@/components/integrations/connection-card";
 import { StatusPoller } from "@/components/integrations/connection-actions";
 import { LIVE_STATUSES } from "@/lib/integrations/lifecycle";
 import { createClient } from "@/lib/supabase/server";
@@ -12,7 +12,7 @@ export const metadata = { title: "Integrations" };
 // Server-side clock read lives outside the component body (render must stay pure).
 const seenWithin = (iso: string | null, ms: number) => !!iso && Date.now() - new Date(iso).getTime() < ms;
 
-const COLUMNS = "id, workspace_id, provider, label, status, status_code, status_message, key_hint, cj_level, qps_limit, max_daily_points_pct, points_total, points_remaining, points_used_today, points_seen_at, access_expires_at, refresh_expires_at, connected_by, connected_at, last_validated_at, last_success_at, last_error_at, ip_whitelisted, webhook_state, token_renewal_failures, disconnected_at, created_at, updated_at";
+const COLUMNS = "id, workspace_id, provider, label, status, status_code, status_message, key_hint, account_level, qps_limit, max_daily_points_pct, points_total, points_remaining, points_used_today, points_seen_at, access_expires_at, refresh_expires_at, connected_by, connected_at, last_validated_at, last_success_at, last_error_at, ip_whitelisted, webhook_state, token_renewal_failures, disconnected_at, created_at, updated_at";
 
 export default async function IntegrationsPage() {
   const session = await getSession();
@@ -37,17 +37,16 @@ export default async function IntegrationsPage() {
     supabase.from("worker_nodes").select("id, label, status, last_seen_at"),
   ]);
   const connections = (rows ?? []) as ConnectionRow[];
-  const current = (provider: "cj" | "anthropic") => connections.find((c) => c.provider === provider && c.status !== "disconnected") ?? null;
+  const current = (provider: string) => connections.find((c) => c.provider === provider && c.status !== "disconnected") ?? null;
   const canManage = session.role === "owner" || session.role === "admin";
-  const cj = current("cj");
-  const anthropic = current("anthropic");
+  const shown = CARD_PROVIDERS.map((provider) => ({ provider, connection: current(provider) }));
   const recent = async (connection: ConnectionRow | null): Promise<ActivityRow[]> => {
     if (!connection) return [];
     const { data } = await supabase.from("integration_events").select("id, kind, severity, message, created_at, meta").eq("connection_id", connection.id).order("created_at", { ascending: false }).limit(8);
     return (data ?? []) as ActivityRow[];
   };
-  const [cjActivity, aiActivity] = await Promise.all([recent(cj), recent(anthropic)]);
-  const polling = [cj, anthropic].some((c) => !!c && LIVE_STATUSES.has(c.status));
+  const activity = await Promise.all(shown.map((c) => recent(c.connection)));
+  const polling = shown.some(({ connection: c }) => !!c && LIVE_STATUSES.has(c.status));
   const engineOnline = (nodes ?? []).some((n) => n.status === "online" && seenWithin(n.last_seen_at, 120_000));
 
   return (
@@ -64,8 +63,7 @@ export default async function IntegrationsPage() {
         <div role="alert" className="surface p-5 text-sm"><p className="font-medium text-[var(--score-low)]">We couldn’t load your connections.</p><p className="mt-1 text-xs text-muted-foreground">Please refresh. If this keeps happening, contact support.</p></div>
       ) : (
         <div className="grid max-w-4xl gap-6">
-          <ConnectionCard provider="cj" connection={cj} canManage={canManage} engineOnline={engineOnline} activity={cjActivity} />
-          <ConnectionCard provider="anthropic" connection={anthropic} canManage={canManage} engineOnline={engineOnline} activity={aiActivity} />
+          {shown.map(({ provider, connection }, i) => <ConnectionCard key={provider} provider={provider} connection={connection} canManage={canManage} engineOnline={engineOnline} activity={activity[i]} />)}
         </div>
       )}
     </>

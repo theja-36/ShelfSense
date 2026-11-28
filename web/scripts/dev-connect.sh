@@ -48,7 +48,7 @@ if SCEN == "none":
     print(f"scenario: none (a workspace with NO connection, to try the Connect flow in the UI)")
     if fresh: print(f"NEW test login (local only):  {email}  /  {pw}")
     sys.exit(0)
-s, cid = call("/rest/v1/rpc/connection_create", {"p_workspace": ws, "p_provider": "cj", "p_label": f"Mock CJ ({SCEN})", "p_cj_level": 1}, tok)
+s, cid = call("/rest/v1/rpc/connection_create", {"p_workspace": ws, "p_provider": "cj", "p_label": f"Mock CJ ({SCEN})", "p_account_level": 1}, tok)
 if s >= 300: print("connection_create failed:", s, cid); sys.exit(3)
 user = os.environ.get("DEV_CJ_USER") or "CJUser" + str(secrets.randbelow(90000) + 10000)
 mock_key = f"{user}@api@{MARK}{secrets.token_hex(8)}"

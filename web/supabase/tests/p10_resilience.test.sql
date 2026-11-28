@@ -3,11 +3,17 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
 
+-- fixtures below are all CJ rows; the column has no default outside this rolled-back test
+alter table public.catalog_products alter column provider set default 'cj';
+alter table public.catalog_tracked alter column provider set default 'cj';
+alter table public.webhook_hints alter column provider set default 'cj';
+
+
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at) values
  ('a1000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-000000000000','authenticated','authenticated','alice-r@example.com','',now(),now(),now());
 
-create role cj_worker_r1 nologin in role cj_worker;
-create role cj_worker_r2 nologin in role cj_worker;
+create role cj_worker_r1 nologin in role sync_worker;
+create role cj_worker_r2 nologin in role sync_worker;
 grant cj_worker_r1, cj_worker_r2 to current_user with set true;
 grant usage on schema extensions to cj_worker_r1, cj_worker_r2;
 alter role cj_worker_r1 set search_path = public, extensions;
@@ -41,10 +47,10 @@ update public.sync_jobs set status = 'cancelled', finished_at = now() where stat
 update public.connections set status = 'active', points_total = 50000, connected_at = now() where id = pg_temp.id('c1');
 update public.connection_private set worker_node_id = (select id from public.worker_nodes where label = 'r-node-1') where connection_id = pg_temp.id('c1');
 update public.worker_nodes set assigned_accounts = 1 where label = 'r-node-1';
-insert into public.catalog_products (workspace_id, connection_id, cj_pid, title, raw_hash)
+insert into public.catalog_products (workspace_id, connection_id, supplier_product_id, title, raw_hash)
 select pg_temp.id('w1'), pg_temp.id('c1'), 'P' || g, 'Product ' || g, repeat('a', 64) from generate_series(1, 3) g;
-insert into public.catalog_tracked (workspace_id, cj_pid) select pg_temp.id('w1'), 'P' || g from generate_series(1, 3) g
-on conflict (workspace_id, cj_pid) do nothing;
+insert into public.catalog_tracked (workspace_id, supplier_product_id) select pg_temp.id('w1'), 'P' || g from generate_series(1, 3) g
+on conflict (workspace_id, provider, supplier_product_id) do nothing;
 
 create or replace function pg_temp.c() returns public.connections language sql as $$ select * from public.connections where id = pg_temp.id('c1') $$;
 create or replace function pg_temp.events(p_kind text) returns int language sql as $$
@@ -89,13 +95,13 @@ begin
 end $$;
 
 -- ── grants ──
-select ok(has_function_privilege('cj_worker', 'public.connection_reopen(uuid,uuid)', 'execute'), 'worker may reopen');
-select ok(has_function_privilege('cj_worker', 'public.enqueue_due_recoveries()', 'execute'), 'worker may queue rechecks');
+select ok(has_function_privilege('sync_worker', 'public.connection_reopen(uuid,uuid)', 'execute'), 'worker may reopen');
+select ok(has_function_privilege('sync_worker', 'public.enqueue_due_recoveries()', 'execute'), 'worker may queue rechecks');
 select ok(not has_function_privilege(r, f, 'execute'), r || ' may not call ' || f)
   from unnest(array['anon','authenticated']) r,
        unnest(array['public.connection_reopen(uuid,uuid)','public.enqueue_due_recoveries()','public.sync_jobs_token_watch()','public.connections_status_since()','public.ops_health()']) f;
 select ok(not has_function_privilege(r, 'public.ops_health()', 'execute'), r || ' may not read the health check')
-  from unnest(array['cj_worker','service_role']) r;
+  from unnest(array['sync_worker','service_role']) r;
 
 -- ── status_since ──
 update public.connections set status_since = now() - interval '2 days', refresh_wait_until = now() + interval '1 hour', refresh_wait_reason = 'ip_limit', refresh_wait_count = 2 where id = pg_temp.id('c1');
@@ -160,11 +166,11 @@ update public.catalog_tracked set refresh_attempted_at = now() where workspace_i
 create temp table run (id uuid);
 insert into run select pg_temp.finish('refresh', 'cancelled', null, '{"pids":["P1","P2"]}');
 insert into public.sync_job_items (job_id, workspace_id, connection_id, item_key, status) select id, pg_temp.id('w1'), pg_temp.id('c1'), 'pid:P1', 'succeeded' from run;
-update public.sync_jobs set status = 'failed', error_code = 'cj_unavailable', finished_at = now() where id = (select id from run);
+update public.sync_jobs set status = 'failed', error_code = 'supplier_unavailable', finished_at = now() where id = (select id from run);
 select is((pg_temp.c()).refresh_wait_until, now() + interval '30 minutes', 'first outage: wait 30 minutes');
-select is((pg_temp.c()).refresh_wait_reason, 'cj_unavailable', 'with the reason');
+select is((pg_temp.c()).refresh_wait_reason, 'supplier_unavailable', 'with the reason');
 select is((pg_temp.c()).refresh_failures::int, 0, 'an outage does not count toward switching updates off');
-select is((select array_agg(cj_pid order by cj_pid) from public.catalog_tracked where workspace_id = pg_temp.id('w1') and refresh_attempted_at is null),
+select is((select array_agg(supplier_product_id order by supplier_product_id) from public.catalog_tracked where workspace_id = pg_temp.id('w1') and refresh_attempted_at is null),
   array['P2'], 'what the run did not update is due again; what it did, and other products, are not');
 select pg_temp.finish('refresh', 'failed', 'ip_limit');
 select is((pg_temp.c()).refresh_wait_until, now() + interval '60 minutes', 'second: 60 minutes');
@@ -172,9 +178,9 @@ select pg_temp.finish('refresh', 'failed', 'rate_limit');
 select is((pg_temp.c()).refresh_wait_until, now() + interval '120 minutes', 'third: 120 minutes');
 select pg_temp.finish('refresh', 'failed', 'quota');
 select is((pg_temp.c()).refresh_wait_until, now() + interval '240 minutes', 'fourth: 240 minutes');
-select pg_temp.finish('refresh', 'failed', 'cj_unavailable');
+select pg_temp.finish('refresh', 'failed', 'supplier_unavailable');
 select is((pg_temp.c()).refresh_wait_until, now() + interval '360 minutes', 'fifth: capped at 6 hours');
-select pg_temp.finish('refresh', 'failed', 'cj_unavailable') from generate_series(1, 4);
+select pg_temp.finish('refresh', 'failed', 'supplier_unavailable') from generate_series(1, 4);
 select is((pg_temp.c()).refresh_wait_until, now() + interval '360 minutes', 'and stays there');
 select is((pg_temp.c()).refresh_every_hours::int, 24, 'automatic updates stay on after nine outages');
 select is(pg_temp.events('refresh_waiting'), 1, 'one notice for the whole outage');
@@ -185,7 +191,7 @@ select pg_temp.as_node();
 select is(public.enqueue_due_refreshes(), 0, 'no scheduled update while waiting');
 select pg_temp.as_admin();
 update public.connections set webhook_state = 'on' where id = pg_temp.id('c1');
-insert into public.webhook_hints (workspace_id, connection_id, cj_pid, first_seen_at) values (pg_temp.id('w1'), pg_temp.id('c1'), 'P3', now() - interval '1 hour');
+insert into public.webhook_hints (workspace_id, connection_id, supplier_product_id, first_seen_at) values (pg_temp.id('w1'), pg_temp.id('c1'), 'P3', now() - interval '1 hour');
 select pg_temp.as_node();
 select is(public.enqueue_due_webhook_refreshes(), 0, 'no alert-driven update while waiting');
 select pg_temp.as_admin();
@@ -199,17 +205,17 @@ select pg_temp.clear_jobs();
 select pg_temp.finish('refresh', 'succeeded');
 select ok((pg_temp.c()).refresh_wait_count = 0 and (pg_temp.c()).refresh_wait_until is null and (pg_temp.c()).refresh_wait_reason is null, 'a success ends the wait and the backoff');
 update public.connections set refresh_failures = 2 where id = pg_temp.id('c1');
-select pg_temp.finish('webhook_refresh', 'failed', 'cj_unavailable');
+select pg_temp.finish('webhook_refresh', 'failed', 'supplier_unavailable');
 select is((pg_temp.c()).refresh_wait_until, now() + interval '30 minutes', 'an outage during an alert-driven run waits too');
 select pg_temp.finish('webhook_refresh', 'succeeded');
 select ok((pg_temp.c()).refresh_wait_until is null, 'its success ends the wait');
 select is((pg_temp.c()).refresh_failures::int, 2, 'but alert-driven runs never touch the scheduled-update failure count');
-select pg_temp.finish('webhook_refresh', 'failed', 'cj_rejected');
+select pg_temp.finish('webhook_refresh', 'failed', 'supplier_rejected');
 select is((pg_temp.c()).refresh_failures::int, 2, 'neither when they fail');
-select pg_temp.finish('refresh', 'failed', 'cj_unknown');
+select pg_temp.finish('refresh', 'failed', 'supplier_unknown');
 select is((pg_temp.c()).refresh_failures::int, 3, 'an unexplained failure still counts');
 
-select pg_temp.finish('refresh', 'failed', 'cj_unavailable');
+select pg_temp.finish('refresh', 'failed', 'supplier_unavailable');
 select pg_temp.as_user('a1000000-0000-0000-0000-0000000000a1');
 select public.connection_set_refresh(pg_temp.id('c1'), 12::smallint);
 select pg_temp.as_admin();
@@ -237,17 +243,17 @@ select is(pg_temp.renewals(), 1, 'again after an hour');
 
 -- ── renewal that keeps failing ──
 select pg_temp.clear_jobs();
-select pg_temp.finish('token_refresh', 'failed', 'cj_unavailable') from generate_series(1, 2);
+select pg_temp.finish('token_refresh', 'failed', 'supplier_unavailable') from generate_series(1, 2);
 select is((pg_temp.c()).token_renewal_failures::int, 2, 'failures are counted');
 select is(pg_temp.events('token_renewal_failing'), 0, 'two are not yet worth a warning');
-select pg_temp.finish('token_refresh', 'failed', 'cj_unavailable') from generate_series(1, 2);
+select pg_temp.finish('token_refresh', 'failed', 'supplier_unavailable') from generate_series(1, 2);
 select is((pg_temp.c()).token_renewal_failures::int, 4, 'counting goes on');
 select is(pg_temp.events('token_renewal_failing'), 1, 'one warning, at the third');
-select pg_temp.finish('validate', 'failed', 'cj_unavailable');
+select pg_temp.finish('validate', 'failed', 'supplier_unavailable');
 select is((pg_temp.c()).token_renewal_failures::int, 4, 'a failed check is not a failed renewal');
 select pg_temp.finish('validate', 'succeeded');
 select is((pg_temp.c()).token_renewal_failures::int, 0, 'a successful check resets it');
-select pg_temp.finish('token_refresh', 'failed', 'cj_unavailable');
+select pg_temp.finish('token_refresh', 'failed', 'supplier_unavailable');
 select pg_temp.finish('token_refresh', 'succeeded');
 select is((pg_temp.c()).token_renewal_failures::int, 0, 'so does a successful renewal');
 
@@ -288,8 +294,8 @@ select is(pg_temp.stuck_after('verifying', 21), 1, 'verifying 21 minutes: stuck'
 select is(pg_temp.stuck_after('disconnecting', 14), 0, 'disconnecting 14 minutes: not stuck');
 select is(pg_temp.stuck_after('disconnecting', 16), 1, 'disconnecting 16 minutes: stuck');
 
-select pg_temp.finish('validate', 'failed', 'cj_unavailable');
-select ok((public.ops_health() -> 'failures_24h' ->> 'cj_unavailable')::int >= 1, 'recent failures are counted by code');
+select pg_temp.finish('validate', 'failed', 'supplier_unavailable');
+select ok((public.ops_health() -> 'failures_24h' ->> 'supplier_unavailable')::int >= 1, 'recent failures are counted by code');
 select ok(public.ops_health()::text !~ 'RESILIENTKEY', 'no key in the report');
 
 -- ── disconnecting clears the waits ──

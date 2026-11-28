@@ -3,6 +3,7 @@
  * (budget_set_cap, budget_status, reserve_budget); these give typed input and fixed, user-safe text.
  */
 import { z } from "zod";
+import { DEFAULT_SUPPLIER } from "../suppliers/registry";
 
 /** Choices below the standard 60 % share. "standard" removes the workspace's own cap. */
 export const CAP_CHOICES = [55, 50, 45, 40, 35, 30, 25, 20, 15, 10] as const;
@@ -12,7 +13,7 @@ export const CapInput = z.object({ pct: z.enum(["standard", ...CAP_CHOICES.map(S
 export interface BudgetStatus {
   period_key: string; used: number; reserved: number; limit: number; remaining: number; resets_at: string;
   share_pct: number; ceiling_pct: number; cap_pct: number | null; override_until: string | null;
-  cj_total: number | null; cj_remaining: number | null; cj_used_today: number | null; cj_seen_at: string | null;
+  supplier_total: number | null; supplier_remaining: number | null; supplier_used_today: number | null; supplier_seen_at: string | null;
   reserve_points: number | null; floor_room: number | null;
   state: string; blocked_by: string | null;
 }
@@ -36,21 +37,21 @@ export const usedPct = (used: number, reserved: number, limit: number) => (limit
 export interface Notice { tone: "warn" | "bad"; title: string; body: string }
 
 /** What the banner says: why paid work is stopped or close to stopping, and when that ends. Null when there is nothing to say. */
-export function budgetNotice(b: BudgetStatus | null | undefined): Notice | null {
+export function budgetNotice(b: BudgetStatus | null | undefined, supplier: string = DEFAULT_SUPPLIER.name): Notice | null {
   if (!b || b.state === "ok" || b.state === "none") return null;
   const reset = "It resets at 00:00 UTC.";
   const reserve = b.blocked_by === "reserve" && b.reserve_points !== null;
-  const cj = reserve && b.cj_remaining !== null
-    ? `CJ last reported ${num(b.cj_remaining)} points left${b.cj_seen_at ? ` (${utcWhen(b.cj_seen_at, b.period_key)})` : ""}, and ${num(b.reserve_points!)} of them are kept for your other CJ tools.`
+  const reported = reserve && b.supplier_remaining !== null
+    ? `${supplier} last reported ${num(b.supplier_remaining)} points left${b.supplier_seen_at ? ` (${utcWhen(b.supplier_seen_at, b.period_key)})` : ""}, and ${num(b.reserve_points!)} of them are kept for your other ${supplier} tools.`
     : "";
   const cap = b.cap_pct !== null && b.cap_pct < b.ceiling_pct ? ` Your own cap is ${b.cap_pct} %.` : "";
   if (b.state === "blocked") {
     return reserve
-      ? { tone: "bad", title: "Paused to keep CJ points for your other tools", body: `${cj} Searches, detail loads and updates that cost points wait until the day resets. ${reset} What was already saved is kept.` }
-      : { tone: "bad", title: "Today’s CJ points limit is used up", body: `${num(b.used + b.reserved)} of ${num(b.limit)} points are spent or held.${cap} Searches, detail loads and updates that cost points wait until the day resets. ${reset} What was already saved is kept.` };
+      ? { tone: "bad", title: `Paused to keep ${supplier} points for your other tools`, body: `${reported} Searches, detail loads and updates that cost points wait until the day resets. ${reset} What was already saved is kept.` }
+      : { tone: "bad", title: `Today’s ${supplier} points limit is used up`, body: `${num(b.used + b.reserved)} of ${num(b.limit)} points are spent or held.${cap} Searches, detail loads and updates that cost points wait until the day resets. ${reset} What was already saved is kept.` };
   }
-  if (reserve) return { tone: "warn", title: `Only ${num(b.remaining)} CJ points can be used before your reserve`, body: `${cj} ${reset}` };
-  return { tone: "warn", title: `${usedPct(b.used, b.reserved, b.limit)} % of today’s CJ points limit is in use`, body: `${num(b.remaining)} points are left.${cap} ${reset}` };
+  if (reserve) return { tone: "warn", title: `Only ${num(b.remaining)} ${supplier} points can be used before your reserve`, body: `${reported} ${reset}` };
+  return { tone: "warn", title: `${usedPct(b.used, b.reserved, b.limit)} % of today’s ${supplier} points limit is in use`, body: `${num(b.remaining)} points are left.${cap} ${reset}` };
 }
 
 const ACTIVITY: Record<string, string> = {
