@@ -1,27 +1,22 @@
 import { cn } from "@/lib/utils";
 
+/** The mark: a crate seen from above-front, drawn flat in the text colour, with one strip of orange packing tape. */
 export function LogoMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 32" className={cn("size-7", className)} aria-hidden>
-      <defs>
-        <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="oklch(0.86 0.12 205)" />
-          <stop offset="0.6" stopColor="oklch(0.72 0.17 280)" />
-          <stop offset="1" stopColor="oklch(0.84 0.14 165)" />
-        </linearGradient>
-      </defs>
-      <path d="M16 2.5 28 9.5v13L16 29.5 4 22.5v-13L16 2.5Z" fill="none" stroke="url(#lg)" strokeWidth="1.6" strokeLinejoin="round" />
-      <path d="M10.5 21.5 16 9l5.5 12.5M12.6 17h6.8" fill="none" stroke="url(#lg)" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 28 28" className={cn("size-7", className)} aria-hidden>
+      <path d="M14 3.5 24 8.5v11L14 24.5 4 19.5v-11L14 3.5Z" fill="currentColor" />
+      <path d="M4 8.5 14 13.5 24 8.5M14 13.5v11" fill="none" stroke="var(--background)" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M9 6 19 11v3.2" fill="none" stroke="var(--primary)" strokeWidth="2.4" strokeLinejoin="round" />
     </svg>
   );
 }
 
 export function Wordmark({ className }: { className?: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-2", className)}>
+    <span className={cn("inline-flex items-center gap-2 text-foreground", className)}>
       <LogoMark />
-      <span className="text-[15px] font-semibold tracking-tight">
-        Arcatic <span className="font-display text-[17px] italic text-muted-foreground">Inventory</span>
+      <span className="text-[16px] font-semibold leading-none">
+        Arcatic <span className="font-normal text-muted-foreground">Inventory</span>
       </span>
     </span>
   );

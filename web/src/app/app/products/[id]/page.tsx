@@ -4,45 +4,30 @@ import Link from "next/link";
 import { useState } from "react";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, BadgeCheck, Check, CircleAlert, Copy, Loader2, Sparkles, X } from "lucide-react";
-import { ProductArt } from "@/components/product-art";
-import { ScoreBar, ScoreRing, ScorePill, StageBadge } from "@/components/score";
+import { BadgeCheck, Check, Copy, Loader2, PenLine, TriangleAlert, X } from "lucide-react";
+import { StageBadge } from "@/components/score";
 import { ScoreRadar, Sparkline } from "@/components/charts";
 import { MediaStudio } from "@/components/media-studio";
 import { CjProductView } from "@/components/pipeline/cj-product-view";
-import { parseProductId } from "@/lib/suppliers/registry";
+import { LoadingStackArt, LostCrateArt, ScaleArt } from "@/components/art/scenes";
+import { StatusScreen } from "@/components/status-screen";
+import { SkuTag } from "@/components/sku-tag";
 import { EmptyState } from "@/components/page-header";
+import { BackLink, Chip, CheckRow, CopyField, Drivers, Gallery, KeyValues, Notice, Pre, ProfitWaterfall, Section, Stat, copyText } from "@/components/product/parts";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { parseProductId } from "@/lib/suppliers/registry";
 import { localEnrichment } from "@/lib/enrich";
 import { SCORE_META } from "@/lib/scoring";
 import { CATALOG } from "@/lib/seed";
 import { isCjRow, useRows, useStore, type DemoRow } from "@/lib/store";
 import { jsonLdSnippet } from "@/lib/pipeline/copy";
-import { compact, usd } from "@/lib/format";
+import { compact, scoreColor, usd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Channel, ScoreKey } from "@/lib/types";
 
 const KEYS = Object.keys(SCORE_META) as ScoreKey[];
-
-function copy(text: string, label = "Copied") {
-  navigator.clipboard.writeText(text).then(() => toast.success(label), () => toast.error("Clipboard unavailable"));
-}
-
-function Field({ label, value, mono, multiline }: { label: string; value: string; mono?: boolean; multiline?: boolean }) {
-  return (
-    <div className="group rounded-lg border p-3">
-      <div className="mb-1 flex items-center justify-between"><span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{label}</span><button aria-label={`Copy ${label}`} onClick={() => copy(value, `${label} copied`)} className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"><Copy className="size-3.5 text-muted-foreground hover:text-foreground" /></button></div>
-      <p className={cn("text-sm", mono && "font-mono text-xs", multiline && "whitespace-pre-wrap")}>{value}</p>
-      {(label.includes("title") || label.includes("Meta")) && <p className="mt-1 text-[11px] text-muted-foreground">{value.length} chars</p>}
-    </div>
-  );
-}
-
-function Stat({ label, value, sub }: { label: string; value: React.ReactNode; sub?: string }) {
-  return <div className="rounded-lg border p-3"><p className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</p><p className="tabular mt-1 text-lg font-semibold">{value}</p>{sub && <p className="text-xs text-muted-foreground">{sub}</p>}</div>;
-}
 
 export default function ProductPage() {
   const { id } = useParams<{ id: string }>();
@@ -51,9 +36,23 @@ export default function ProductPage() {
   const row = rows.find((r) => r.product.id === id);
 
   if (!row) {
-    // CJ products arrive with the workspace load: do not claim "not found" before it finished
-    if (!hydrated && parseProductId(id)) return <p role="status" className="flex items-center gap-2 p-6 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading your CJ product…</p>;
-    return <EmptyState icon={<CircleAlert className="size-5" />} title="Product not found" body="The link is wrong, or the product was removed from the pipeline." action={<Link href="/app/products" className={buttonVariants({ variant: "outline" })}>Back to products</Link>} />;
+    // Supplier products arrive with the workspace load: do not claim "not found" before it finished
+    if (!hydrated && parseProductId(id))
+      return (
+        <div role="status" className="flex flex-col items-center gap-4 py-20 text-[14px] text-muted-foreground">
+          <div className="w-28"><LoadingStackArt /></div>
+          Loading your product
+        </div>
+      );
+    return (
+      <StatusScreen
+        art={<LostCrateArt />}
+        code="Product not found"
+        title="Nothing stored under this label"
+        body="The link is wrong, or the product was taken out of the pipeline."
+        actions={<Link href="/app/products" className={buttonVariants({ variant: "ink" })}>Back to products</Link>}
+      />
+    );
   }
   return isCjRow(row) ? <CjProductView row={row} /> : <DemoProductView key={row.product.id} row={row} />;
 }
@@ -71,6 +70,7 @@ function DemoProductView({ row }: { row: DemoRow }) {
 
   const ev = row.eval;
   const s = ev.scores;
+  const weightTotal = Object.values(settings.weights).reduce((a, b) => a + b, 0) || 1;
 
   const generate = async () => {
     setBusy(true);
@@ -92,111 +92,109 @@ function DemoProductView({ row }: { row: DemoRow }) {
 
   return (
     <>
-      <Link href="/app/products" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Products</Link>
+      <BackLink />
 
-      <header className="surface mb-6 flex flex-col gap-5 p-5 sm:flex-row sm:items-center">
-        <ProductArt id={p.id} category={p.category} className="size-24 shrink-0 sm:size-28" />
-        <div className="min-w-0 flex-1">
-          <div className="mb-1.5 flex flex-wrap items-center gap-2"><StageBadge stage={ev.stage} /><span className="text-xs text-muted-foreground">{p.category} · {p.subcategory} · {p.sku}</span><span className="rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">Demo data</span></div>
-          <h1 className="font-display text-3xl leading-tight">{p.title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{usd(p.cost)} cost · ships {p.shippingDaysMin}–{p.shippingDaysMax}d from {p.warehouse} · {p.supplier}{p.supplierRating != null && ` (${p.supplierRating}%)`}</p>
+      <header className="surface mb-6 grid gap-6 p-5 sm:p-6 md:grid-cols-[176px_minmax(0,1fr)] xl:grid-cols-[200px_minmax(0,1fr)_260px]">
+        <Gallery id={p.id} category={p.category} images={p.images} alt={p.title} />
+        <div className="flex min-w-0 flex-col">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <StageBadge stage={ev.stage} />
+            <SkuTag title="Stock-keeping unit">{p.sku}</SkuTag>
+            <span className="inline-flex h-6 items-center rounded-[6px] border border-dashed px-2 text-[12px] text-muted-foreground">Demo data</span>
+          </div>
+          <h1 className="font-display text-[28px] leading-[1.15] sm:text-[32px]">{p.title}</h1>
+          <p className="mt-2 text-[14px] text-muted-foreground">{p.category} · {p.subcategory}</p>
+          <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 text-[14px] sm:grid-cols-4">
+            <div><dt className="text-[13px] text-muted-foreground">Cost</dt><dd className="tabular mt-0.5 font-mono">{usd(p.cost)}</dd></div>
+            <div><dt className="text-[13px] text-muted-foreground">Ships in</dt><dd className="tabular mt-0.5 font-mono">{p.shippingDaysMin}–{p.shippingDaysMax} days</dd></div>
+            <div><dt className="text-[13px] text-muted-foreground">From</dt><dd className="mt-0.5">{p.warehouse}</dd></div>
+            <div><dt className="text-[13px] text-muted-foreground">Supplier</dt><dd className="mt-0.5 truncate" title={p.supplier}>{p.supplier}{p.supplierRating != null && <span className="tabular font-mono text-muted-foreground"> {p.supplierRating}%</span>}</dd></div>
+          </dl>
+          <div className="mt-auto flex flex-wrap gap-2 pt-6">
+            <Button onClick={() => toggleApproved(p.id)} disabled={ev.stage === "rejected"} variant={row.approved ? "secondary" : "default"}>{row.approved ? <><BadgeCheck /> Approved for listing</> : <><Check /> Approve for listing</>}</Button>
+            <Button variant="outline" onClick={generate} disabled={busy || ev.stage === "rejected"}>{busy ? <Loader2 className="animate-spin" /> : <PenLine />} {stored ? "Write copy again" : "Write copy"}</Button>
+          </div>
         </div>
-        <div className="flex items-center gap-4">
-          <div className="text-center"><ScoreRing score={ev.overall} size={84} stroke={7} label="Overall score" /><p className="mt-1 text-[11px] text-muted-foreground">Overall</p></div>
-          <div className="flex flex-col gap-2">
-            <Button onClick={() => toggleApproved(p.id)} disabled={ev.stage === "rejected"} variant={row.approved ? "secondary" : "default"}>{row.approved ? <><BadgeCheck /> Approved</> : <><Check /> Approve for listing</>}</Button>
-            <Button variant="outline" onClick={generate} disabled={busy || ev.stage === "rejected"}>{busy ? <Loader2 className="animate-spin" /> : <Sparkles />} {stored ? "Regenerate" : "Generate with AI"}</Button>
+        <div className="flex flex-col items-center justify-center rounded-[12px] bg-raised px-4 pb-4 pt-2 md:col-span-2 md:flex-row md:gap-6 xl:col-span-1 xl:flex-col xl:gap-0">
+          <div className="w-40 md:w-36 xl:w-44"><ScaleArt value={ev.overall} title={ev.overall == null ? "Not scored" : `Overall score ${Math.round(ev.overall)} of 100`} /></div>
+          <div className="text-center">
+            <p className="tabular font-mono text-[32px] leading-none" style={{ color: ev.overall == null ? undefined : scoreColor(ev.overall) }}>{ev.overall == null ? "—" : Math.round(ev.overall)}</p>
+            <p className="mt-1.5 text-[13px] text-muted-foreground">{ev.overall == null ? "Not scored" : `Overall of 100 · ${Math.round(ev.confidence * 100)}% confidence`}</p>
           </div>
         </div>
       </header>
 
       {ev.stage === "rejected" && (
-        <div className="mb-6 rounded-xl border border-[var(--score-low)]/30 bg-[var(--score-low)]/8 p-4">
-          <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-[var(--score-low)]"><X className="size-4" /> Rejected in Phase 1</p>
-          <ul className="space-y-1 text-sm">{ev.rules.filter((r) => !r.passed).map((r) => <li key={r.id}><strong>{r.label}</strong> — <span className="text-muted-foreground">{r.detail}</span></li>)}</ul>
-          <p className="mt-3 text-xs text-muted-foreground">Change the rule in the <Link href="/app/scoring" className="text-primary underline">Scoring lab</Link> to evaluate it anyway.</p>
-        </div>
+        <Notice tone="low" role="alert" className="mb-6" icon={<X className="size-4" />} title="Rejected by the hard filters">
+          <ul className="space-y-1">{ev.rules.filter((r) => !r.passed).map((r) => <li key={r.id}><span className="font-medium">{r.label}</span> <span className="text-muted-foreground">{r.detail}</span></li>)}</ul>
+          <p className="mt-3 text-[13px] text-muted-foreground">Change the rule in the <Link href="/app/scoring" className="font-medium text-foreground underline underline-offset-4">Scoring lab</Link> to evaluate it anyway</p>
+        </Notice>
       )}
-      {ev.warnings.length > 0 && ev.stage !== "rejected" && <div className="mb-6 rounded-xl border border-[var(--score-mid)]/30 bg-[var(--score-mid)]/8 p-3 text-sm">⚠ {ev.warnings.join(" · ")}</div>}
+      {ev.warnings.length > 0 && ev.stage !== "rejected" && (
+        <Notice tone="mid" className="mb-6" icon={<TriangleAlert className="size-4" />} title="Worth checking">{ev.warnings.join(" · ")}</Notice>
+      )}
 
       <Tabs defaultValue="score">
-        <TabsList className="mb-4 h-auto! flex-wrap justify-start">
+        <TabsList className="mb-6 h-auto! flex-wrap justify-start">
           <TabsTrigger value="score">Score breakdown</TabsTrigger>
-          <TabsTrigger value="supply">Supply & profit</TabsTrigger>
-          <TabsTrigger value="market">Market & demand</TabsTrigger>
-          <TabsTrigger value="copy">Audience & SEO</TabsTrigger>
+          <TabsTrigger value="supply">Supply and profit</TabsTrigger>
+          <TabsTrigger value="market">Market and demand</TabsTrigger>
+          <TabsTrigger value="copy">Audience and SEO</TabsTrigger>
           <TabsTrigger value="media">Media studio</TabsTrigger>
         </TabsList>
 
         {/* ------------------------------------------------ SCORE */}
         <TabsContent value="score">
-          {!s ? <EmptyState icon={<CircleAlert className="size-5" />} title="Not scored" body="Rejected products skip scoring. See the failing rules above." /> : (
+          {!s ? <EmptyState icon={<X className="size-5" />} title="Not scored" body="Rejected products skip scoring. The failing rules are listed above" /> : (
             <div className="grid gap-6 xl:grid-cols-[380px_1fr]">
-              <section className="surface p-5">
-                <h2 className="mb-1 text-sm font-semibold">Score shape</h2>
-                <p className="mb-2 text-xs text-muted-foreground">Competition shown as <em>openness</em> (100 − saturation) so bigger is always better.</p>
-                <ScoreRadar overall={ev.overall} data={KEYS.map((k) => ({ key: k, label: SCORE_META[k].short, value: s[k].score }))} />
-                <div className="mt-2 grid grid-cols-2 gap-2 text-xs"><Stat label="Confidence" value={`${Math.round(ev.confidence * 100)}%`} sub="modelled inputs" /><Stat label="Saturation" value={ev.competitionIntensity} sub="0 open · 100 crowded" /></div>
-              </section>
-              <section className="grid gap-4 sm:grid-cols-2">
+              <Section title="Score shape" description="Competition is shown as openness (100 minus saturation), so bigger is always better" className="h-fit">
+                <ScoreRadar data={KEYS.map((k) => ({ key: k, label: SCORE_META[k].short, value: s[k].score }))} />
+                <div className="mt-4 grid grid-cols-2 gap-3"><Stat label="Confidence" value={`${Math.round(ev.confidence * 100)}%`} sub="Modelled inputs" /><Stat label="Saturation" value={ev.competitionIntensity} sub="0 open, 100 crowded" /></div>
+              </Section>
+              <div className="grid h-fit gap-4 sm:grid-cols-2">
                 {KEYS.map((k) => (
-                  <div key={k} className="surface p-4">
-                    <div className="mb-2 flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold">{SCORE_META[k].label}</h3><p className="tabular text-[11px] text-muted-foreground">weight {Math.round((settings.weights[k] / (Object.values(settings.weights).reduce((a, b) => a + b, 0) || 1)) * 100)}%</p></div><ScorePill score={s[k].score} className="text-base" /></div>
-                    <ScoreBar score={s[k].score} className="mb-3" />
-                    <ul className="space-y-1.5">
-                      {s[k].drivers.slice(0, 5).map((d, i) => (
-                        <li key={i} className="flex items-start gap-2 text-xs"><span className={cn("mt-1 size-1.5 shrink-0 rounded-full", d.tone === "good" ? "bg-[var(--score-great)]" : d.tone === "bad" ? "bg-[var(--score-low)]" : "bg-muted-foreground/50")} /><span><span className="font-medium">{d.label}</span> <span className="text-muted-foreground">— {d.detail}</span></span></li>
-                      ))}
-                    </ul>
-                  </div>
+                  <section key={k} className="surface p-5">
+                    <div className="mb-3 flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-[15px] font-medium">{SCORE_META[k].label}</h3>
+                        <p className="tabular mt-0.5 font-mono text-[12px] text-muted-foreground">Weight {Math.round((settings.weights[k] / weightTotal) * 100)}%</p>
+                      </div>
+                      <span className="tabular font-mono text-[22px] leading-none">{Math.round(s[k].score)}</span>
+                    </div>
+                    <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full transition-[width] duration-500 ease-stock" style={{ width: `${s[k].score}%`, background: scoreColor(s[k].score) }} /></div>
+                    <Drivers drivers={s[k].drivers} />
+                  </section>
                 ))}
-              </section>
+              </div>
             </div>
           )}
         </TabsContent>
 
         {/* ------------------------------------------------ SUPPLY */}
         <TabsContent value="supply">
-          <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
-            <div className="space-y-6">
-              <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                <Stat label="Supplier cost" value={usd(p.cost)} sub={p.discountPct ? `was ${usd(p.previousPrice)} · −${p.discountPct}%` : undefined} />
+          <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
+            <div className="min-w-0 space-y-6">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <Stat label="Supplier cost" value={usd(p.cost)} sub={p.discountPct ? `Was ${usd(p.previousPrice)}, down ${p.discountPct}%` : "Per unit"} />
                 <Stat label="Shipping" value={usd(p.shippingCost)} sub={`${p.shippingDaysMin}–${p.shippingDaysMax} days`} />
                 <Stat label="Inventory" value={compact(p.inventory)} sub={`${p.warehouse} warehouse`} />
-                <Stat label="Weight" value={`${Math.round(p.weightKg * 1000)} g`} sub={`${p.dimensionsCm.join("×")} cm`} />
-              </section>
+                <Stat label="Weight" value={`${Math.round(p.weightKg * 1000)} g`} sub={`${p.dimensionsCm.join(" × ")} cm`} />
+              </div>
               {pf && (
-                <section className="surface p-5">
-                  <h2 className="mb-1 text-sm font-semibold">Where each sale goes</h2>
-                  <p className="mb-4 text-xs text-muted-foreground">At an expected price of <strong>{usd(pf.expectedPrice)}</strong> · break-even ROAS <strong>{pf.breakEvenRoas.toFixed(2)}×</strong></p>
-                  <div className="flex h-9 overflow-hidden rounded-lg text-[11px] font-medium" role="img" aria-label="Price split">
-                    {([["Product", pf.cost, "var(--chart-3)"], ["Shipping", pf.shipping, "var(--chart-1)"], ["Ads", pf.ads, "var(--chart-4)"], ["Fees", pf.fees, "var(--chart-5)"], ["Refunds", pf.refunds, "var(--muted-foreground)"], ["Profit", Math.max(0, pf.unitProfit), "var(--score-great)"]] as const).map(([l, v, c]) => (
-                      <div key={l} className="grid place-items-center text-[var(--primary-foreground)]" style={{ width: `${(v / pf.expectedPrice) * 100}%`, background: c }} title={`${l}: ${usd(v)}`}>{(v / pf.expectedPrice) > 0.09 ? l : ""}</div>
-                    ))}
-                  </div>
-                  <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-                    {[["Product", pf.cost], ["Shipping", pf.shipping], ["Advertising", pf.ads], ["Payment fees", pf.fees], ["Refund reserve", pf.refunds], ["Unit profit", pf.unitProfit]].map(([l, v]) => <div key={l as string} className="flex justify-between border-b py-1"><dt className="text-muted-foreground">{l}</dt><dd className={cn("tabular font-medium", l === "Unit profit" && (pf.unitProfit > 0 ? "text-[var(--score-great)]" : "text-[var(--score-low)]"))}>{usd(v as number)}</dd></div>)}
-                  </dl>
-                </section>
+                <Section title="Where each sale goes" description={<>At an expected price of <span className="tabular font-mono text-foreground">{usd(pf.expectedPrice)}</span>. Break-even ROAS <span className="tabular font-mono text-foreground">{pf.breakEvenRoas.toFixed(2)}×</span></>}>
+                  <ProfitWaterfall price={pf.expectedPrice} parts={[["Product", pf.cost], ["Shipping", pf.shipping], ["Advertising", pf.ads], ["Payment fees", pf.fees], ["Refund reserve", pf.refunds]]} profit={pf.unitProfit} />
+                </Section>
               )}
-              <section className="surface overflow-hidden">
+              <section className="surface overflow-x-auto">
                 <Table>
                   <TableHeader><TableRow><TableHead>Variant</TableHead><TableHead>SKU</TableHead><TableHead className="text-right">Stock</TableHead><TableHead className="text-right">Cost</TableHead></TableRow></TableHeader>
-                  <TableBody>{p.variants.map((v) => <TableRow key={v.sku}><TableCell>{v.label}</TableCell><TableCell className="font-mono text-xs">{v.sku}</TableCell><TableCell className="tabular text-right">{v.stock.toLocaleString()}</TableCell><TableCell className="tabular text-right">{usd(v.cost)}</TableCell></TableRow>)}</TableBody>
+                  <TableBody>{p.variants.map((v) => <TableRow key={v.sku}><TableCell>{v.label}</TableCell><TableCell className="font-mono text-[12px] text-muted-foreground">{v.sku}</TableCell><TableCell className="tabular text-right font-mono text-[13px]">{v.stock.toLocaleString()}</TableCell><TableCell className="tabular text-right font-mono text-[13px]">{usd(v.cost)}</TableCell></TableRow>)}</TableBody>
                 </Table>
               </section>
             </div>
-            <section className="surface h-fit p-5">
-              <h2 className="mb-3 text-sm font-semibold">Phase 1 checklist</h2>
-              <ul className="space-y-2.5">
-                {ev.rules.map((r) => (
-                  <li key={r.id} className="flex items-start gap-2.5 text-sm">
-                    {r.passed ? <Check className="mt-0.5 size-4 shrink-0 text-[var(--score-great)]" /> : <X className="mt-0.5 size-4 shrink-0 text-[var(--score-low)]" />}
-                    <span><span className="font-medium">{r.label}</span><span className="block text-xs text-muted-foreground">{r.detail}</span></span>
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <Section title="Hard-filter checklist" description="Every product passes through these before it is scored" className="h-fit">
+              <ul className="divide-y">{ev.rules.map((r) => <CheckRow key={r.id} passed={r.passed} label={r.label} detail={r.detail} />)}</ul>
+            </Section>
           </div>
         </TabsContent>
 
@@ -205,73 +203,94 @@ function DemoProductView({ row }: { row: DemoRow }) {
           <div className="space-y-6">
             <section className="surface overflow-x-auto">
               <Table>
-                <TableHeader><TableRow><TableHead>Channel</TableHead><TableHead className="text-right">Price</TableHead><TableHead className="text-right">Rating</TableHead><TableHead className="text-right">Reviews</TableHead><TableHead className="text-right">Sellers</TableHead><TableHead className="text-right">Est. orders/day</TableHead><TableHead className="text-right">Monthly</TableHead><TableHead>Badge</TableHead></TableRow></TableHeader>
-                <TableBody>{channels.map(([n, c]) => <TableRow key={n}><TableCell className="font-medium">{n}</TableCell><TableCell className="tabular text-right">{c.available ? usd(c.price) : "—"}</TableCell><TableCell className="tabular text-right">{c.available ? `${c.rating}★` : "—"}</TableCell><TableCell className="tabular text-right">{compact(c.reviews)}</TableCell><TableCell className="tabular text-right">{c.sellers}</TableCell><TableCell className="tabular text-right">{compact(c.estDailyOrders)}</TableCell><TableCell className="tabular text-right">{compact(c.monthlySales)}</TableCell><TableCell>{c.bestseller ? <span className="rounded-full bg-[var(--score-mid)]/15 px-2 py-0.5 text-[11px] text-[var(--score-mid)]">Bestseller</span> : <span className="text-muted-foreground">—</span>}</TableCell></TableRow>)}</TableBody>
+                <TableHeader><TableRow><TableHead>Channel</TableHead><TableHead className="text-right">Price</TableHead><TableHead className="text-right">Rating</TableHead><TableHead className="text-right">Reviews</TableHead><TableHead className="text-right">Sellers</TableHead><TableHead className="text-right">Orders a day</TableHead><TableHead className="text-right">Monthly</TableHead><TableHead>Badge</TableHead></TableRow></TableHeader>
+                <TableBody>{channels.map(([n, c]) => (
+                  <TableRow key={n}>
+                    <TableCell className="font-medium">{n}</TableCell>
+                    <TableCell className="tabular text-right font-mono text-[13px]">{c.available ? usd(c.price) : "—"}</TableCell>
+                    <TableCell className="tabular text-right font-mono text-[13px]">{c.available ? `${c.rating}★` : "—"}</TableCell>
+                    <TableCell className="tabular text-right font-mono text-[13px]">{compact(c.reviews)}</TableCell>
+                    <TableCell className="tabular text-right font-mono text-[13px]">{c.sellers}</TableCell>
+                    <TableCell className="tabular text-right font-mono text-[13px]">{compact(c.estDailyOrders)}</TableCell>
+                    <TableCell className="tabular text-right font-mono text-[13px]">{compact(c.monthlySales)}</TableCell>
+                    <TableCell>{c.bestseller ? <span className="inline-flex h-6 items-center gap-1.5 rounded-[6px] bg-raised px-2 text-[12px]"><span aria-hidden className="size-1.5 rounded-full bg-[var(--score-mid)]" />Bestseller</span> : <span className="text-muted-foreground">—</span>}</TableCell>
+                  </TableRow>
+                ))}</TableBody>
               </Table>
             </section>
-            <div className="grid gap-6 lg:grid-cols-2">
-              <section className="surface p-5">
-                <div className="mb-1 flex items-baseline justify-between"><h2 className="text-sm font-semibold">5-year search interest</h2><span className="tabular text-xs text-muted-foreground">{compact(p.demand.monthlySearchVolume)}/mo</span></div>
-                <Sparkline data={p.demand.history5y} width={600} height={140} className="mt-2 h-36 w-full" />
-                <div className="mt-1 flex justify-between text-[11px] text-muted-foreground"><span>5 yrs ago</span><span>Now</span></div>
-                <div className="mt-4 space-y-1.5">{(Object.entries(p.demand.regional) as [string, number][]).map(([r, v]) => <div key={r} className="flex items-center gap-2 text-xs"><span className="w-6 text-muted-foreground">{r}</span><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${v * 100 * 1.4}%` }} /></div><span className="tabular w-8 text-right">{Math.round(v * 100)}%</span></div>)}</div>
-              </section>
-              <section className="surface p-5">
-                <h2 className="mb-3 text-sm font-semibold">Competitor ads</h2>
-                <div className="grid grid-cols-2 gap-3"><Stat label="Active ads" value={compact(p.ads.activeAds)} /><Stat label="Oldest ad" value={`${p.ads.oldestAdDays}d`} /><Stat label="Video views" value={compact(p.ads.videoViews)} /><Stat label="Est. CTR" value={`${(p.ads.ctrEstimate * 100).toFixed(2)}%`} /><Stat label="Likes" value={compact(p.ads.likes)} /><Stat label="Shares" value={compact(p.ads.shares)} /></div>
-                <p className="mt-3 text-xs text-muted-foreground">Meta {p.ads.channels.metaAds} · TikTok {p.ads.channels.tiktokAds} · Google Shopping {p.ads.channels.googleShopping} · Pinterest {p.ads.channels.pinterest}</p>
-              </section>
+            <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
+              <Section title="Search interest, last 5 years" action={<span className="tabular font-mono text-[13px] text-muted-foreground">{compact(p.demand.monthlySearchVolume)} a month</span>}>
+                <Sparkline data={p.demand.history5y} width={600} height={160} className="h-40 w-full" />
+                <div className="mt-2 flex justify-between font-mono text-[12px] text-muted-foreground"><span>5 years ago</span><span>Now</span></div>
+                <div className="mt-6 space-y-2">
+                  {(Object.entries(p.demand.regional) as [string, number][]).map(([r, v]) => (
+                    <div key={r} className="grid grid-cols-[32px_1fr_40px] items-center gap-3 text-[13px]">
+                      <span className="font-mono text-muted-foreground">{r}</span>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full bg-[var(--kraft)]" style={{ width: `${Math.min(100, v * 100 * 1.4)}%` }} /></div>
+                      <span className="tabular text-right font-mono">{Math.round(v * 100)}%</span>
+                    </div>
+                  ))}
+                </div>
+              </Section>
+              <Section title="Competitor ads" description={`Meta ${p.ads.channels.metaAds} · TikTok ${p.ads.channels.tiktokAds} · Google Shopping ${p.ads.channels.googleShopping} · Pinterest ${p.ads.channels.pinterest}`}>
+                <div className="grid grid-cols-2 gap-3"><Stat label="Active ads" value={compact(p.ads.activeAds)} /><Stat label="Oldest ad" value={`${p.ads.oldestAdDays} d`} /><Stat label="Video views" value={compact(p.ads.videoViews)} /><Stat label="Estimated CTR" value={`${(p.ads.ctrEstimate * 100).toFixed(2)}%`} /><Stat label="Likes" value={compact(p.ads.likes)} /><Stat label="Shares" value={compact(p.ads.shares)} /></div>
+              </Section>
             </div>
-            <p className="text-xs text-muted-foreground">These figures are modelled for the demo dataset. In production they come from marketplace and ad-library connectors, each labelled measured vs estimated.</p>
+            <p className="text-[13px] text-muted-foreground">These figures are modelled for the demo dataset. In production they come from marketplace and ad-library connectors, each labelled measured or estimated</p>
           </div>
         </TabsContent>
 
         {/* ------------------------------------------------ COPY */}
         <TabsContent value="copy">
-          <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
-            <span className={cn("rounded-full border px-2.5 py-1 font-medium", enr.source === "claude" ? "border-primary/40 bg-primary/10 text-primary" : "text-muted-foreground")}>{enr.source === "claude" ? `Generated by Claude · ${enr.model}` : stored ? "Template output" : "Template preview"}</span>
-            {!stored && <span className="text-muted-foreground">This demo product uses the built-in template engine. Claude writes drafts only for products from your own CJ catalog.</span>}
+          <div className="mb-5 flex flex-wrap items-center gap-3 text-[13px]">
+            <span className="inline-flex h-7 items-center gap-1.5 rounded-[8px] bg-raised px-2.5">
+              <span aria-hidden className={cn("size-1.5 rounded-full", enr.source === "claude" ? "bg-primary" : "bg-[var(--steel)]")} />
+              {enr.source === "claude" ? `Written by Claude · ${enr.model}` : stored ? "Template output" : "Template preview"}
+            </span>
+            {!stored && <span className="text-muted-foreground">Demo products use the built-in template engine. Claude writes drafts only for products from your own suppliers</span>}
           </div>
           <div className="grid gap-6 xl:grid-cols-2">
-            <section className="surface space-y-3 p-5">
-              <h2 className="text-sm font-semibold">Customer persona</h2>
-              <p className="text-sm leading-relaxed">{enr.persona.summary}</p>
-              <dl className="grid grid-cols-2 gap-3 text-sm">
-                {[["Gender", enr.persona.gender], ["Age", enr.persona.ageRange], ["Income", enr.persona.incomeRange], ["Markets", enr.persona.countries.join(", ")], ["Motivation", enr.persona.buyingMotivation]].map(([k, v]) => <div key={k}><dt className="text-[11px] uppercase tracking-wider text-muted-foreground">{k}</dt><dd>{v}</dd></div>)}
-              </dl>
-              {([["Interests", enr.persona.interests], ["Pain points", enr.persona.painPoints], ["Emotional triggers", enr.persona.emotionalTriggers], ["Ad angles", enr.persona.adAngles]] as const).map(([k, v]) => (
-                <div key={k}><p className="mb-1.5 text-[11px] uppercase tracking-wider text-muted-foreground">{k}</p><div className="flex flex-wrap gap-1.5">{v.map((x) => <span key={x} className="rounded-full bg-muted px-2.5 py-1 text-xs">{x}</span>)}</div></div>
-              ))}
-              {enr.hook && <div className="rounded-lg border bg-muted/40 p-3 text-sm"><p className="mb-1 font-medium">Hook · {enr.hook.score}/100</p><p className="text-xs text-muted-foreground">{enr.hook.rationale}</p><p className="mt-2 text-xs"><strong>First 3 seconds:</strong> {enr.hook.firstThreeSeconds}</p></div>}
-            </section>
-            <section className="space-y-3">
-              <Field label="Product title" value={enr.seo.productTitle} />
-              <Field label="SEO title" value={enr.seo.seoTitle} />
-              <Field label="Meta title" value={enr.seo.metaTitle} />
-              <Field label="Meta description" value={enr.seo.metaDescription} />
-              <Field label="Slug / canonical" value={`${enr.seo.slug}\n${enr.seo.canonicalUrl}`} mono multiline />
-              <Field label="Short description" value={enr.seo.shortDescription} />
-            </section>
-            <section className="surface p-5 xl:col-span-2">
-              <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-semibold">Product description</h2><Button size="sm" variant="outline" onClick={() => copy(enr.seo.description, "Description copied")}><Copy /> Copy Markdown</Button></div>
-              <pre className="scrollbar-thin max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-muted/50 p-4 text-sm leading-relaxed">{enr.seo.description}</pre>
-            </section>
-            <section className="surface space-y-3 p-5">
-              <h2 className="text-sm font-semibold">Features & benefits</h2>
-              <ul className="list-disc space-y-1 pl-5 text-sm">{enr.seo.features.map((f) => <li key={f}>{f}</li>)}</ul>
-              <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">{enr.seo.benefits.map((f) => <li key={f}>{f}</li>)}</ul>
-              <h3 className="pt-2 text-sm font-semibold">FAQ</h3>
-              <dl className="space-y-2">{enr.seo.faq.map((f) => <div key={f.q}><dt className="text-sm font-medium">{f.q}</dt><dd className="text-sm text-muted-foreground">{f.a}</dd></div>)}</dl>
-            </section>
-            <section className="surface space-y-4 p-5">
-              <h2 className="text-sm font-semibold">Keywords, tags & merchandising</h2>
-              {([["Long-tail", enr.seo.keywords.longTail], ["Questions", enr.seo.keywords.question], ["Voice search", enr.seo.keywords.voice], ["Tags", enr.seo.tags], ["Collections", enr.seo.collections], ["Related", enr.seo.related], ["Cross-sell", enr.seo.crossSell], ["Upsell", enr.seo.upsell], ["Image alt text", enr.seo.imageAlts]] as const).map(([k, v]) => v.length ? <div key={k}><p className="mb-1 text-[11px] uppercase tracking-wider text-muted-foreground">{k}</p><div className="flex flex-wrap gap-1.5">{v.map((x) => <span key={x} className="rounded-md border px-2 py-1 text-xs">{x}</span>)}</div></div> : null)}
-            </section>
-            <section className="surface p-5 xl:col-span-2">
-              <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-semibold">Schema markup (JSON-LD)</h2><Button size="sm" variant="outline" onClick={() => copy(jsonLdSnippet(enr.seo.jsonLd), "JSON-LD copied")}><Copy /> Copy snippet</Button></div>
-              <pre className="scrollbar-thin max-h-72 overflow-auto rounded-lg bg-muted/50 p-4 font-mono text-xs">{JSON.stringify(enr.seo.jsonLd, null, 2)}</pre>
-              <p className="mt-2 text-xs text-muted-foreground">No <code>aggregateRating</code> is emitted on purpose — publishing ratings you did not collect violates Google’s structured-data policy.</p>
-            </section>
+            <Section title="Customer persona">
+              <p className="text-[15px] leading-6">{enr.persona.summary}</p>
+              <div className="mt-5"><KeyValues items={[["Gender", enr.persona.gender], ["Age", enr.persona.ageRange], ["Income", enr.persona.incomeRange], ["Markets", enr.persona.countries.join(", ")], ["Motivation", enr.persona.buyingMotivation]]} /></div>
+              <div className="mt-5 space-y-4">
+                {([["Interests", enr.persona.interests], ["Pain points", enr.persona.painPoints], ["Emotional triggers", enr.persona.emotionalTriggers], ["Ad angles", enr.persona.adAngles]] as const).map(([k, v]) => (
+                  <div key={k}><p className="mb-2 text-[13px] text-muted-foreground">{k}</p><div className="flex flex-wrap gap-1.5">{v.map((x) => <Chip key={x}>{x}</Chip>)}</div></div>
+                ))}
+              </div>
+              {enr.hook && (
+                <div className="mt-5 rounded-[12px] border p-4 text-[14px]">
+                  <p className="flex items-baseline justify-between gap-3 font-medium">Hook <span className="tabular font-mono text-[13px] text-muted-foreground">{enr.hook.score} of 100</span></p>
+                  <p className="mt-1 text-[13px] leading-5 text-muted-foreground">{enr.hook.rationale}</p>
+                  <p className="mt-3 text-[13px] leading-5"><span className="font-medium">First 3 seconds</span> <span className="text-muted-foreground">{enr.hook.firstThreeSeconds}</span></p>
+                </div>
+              )}
+            </Section>
+            <div className="space-y-3">
+              <CopyField label="Product title" value={enr.seo.productTitle} count />
+              <CopyField label="SEO title" value={enr.seo.seoTitle} count />
+              <CopyField label="Meta title" value={enr.seo.metaTitle} count />
+              <CopyField label="Meta description" value={enr.seo.metaDescription} count />
+              <CopyField label="Slug and canonical" value={`${enr.seo.slug}\n${enr.seo.canonicalUrl}`} mono multiline />
+              <CopyField label="Short description" value={enr.seo.shortDescription} />
+            </div>
+            <Section title="Product description" className="xl:col-span-2" action={<Button size="sm" variant="outline" onClick={() => copyText(enr.seo.description, "Description copied")}><Copy /> Copy Markdown</Button>}>
+              <Pre>{enr.seo.description}</Pre>
+            </Section>
+            <Section title="Features and benefits">
+              <ul className="list-disc space-y-1.5 pl-5 text-[14px] leading-[22px]">{enr.seo.features.map((f) => <li key={f}>{f}</li>)}</ul>
+              <ul className="mt-4 list-disc space-y-1.5 pl-5 text-[14px] leading-[22px] text-muted-foreground">{enr.seo.benefits.map((f) => <li key={f}>{f}</li>)}</ul>
+              <h3 className="mt-6 text-[15px] font-medium">FAQ</h3>
+              <dl className="mt-3 space-y-3">{enr.seo.faq.map((f) => <div key={f.q}><dt className="text-[14px] font-medium">{f.q}</dt><dd className="mt-0.5 text-[14px] leading-[22px] text-muted-foreground">{f.a}</dd></div>)}</dl>
+            </Section>
+            <Section title="Keywords, tags and merchandising">
+              <div className="space-y-4">
+                {([["Long-tail", enr.seo.keywords.longTail], ["Questions", enr.seo.keywords.question], ["Voice search", enr.seo.keywords.voice], ["Tags", enr.seo.tags], ["Collections", enr.seo.collections], ["Related", enr.seo.related], ["Cross-sell", enr.seo.crossSell], ["Upsell", enr.seo.upsell], ["Image alt text", enr.seo.imageAlts]] as const).map(([k, v]) => v.length ? <div key={k}><p className="mb-2 text-[13px] text-muted-foreground">{k}</p><div className="flex flex-wrap gap-1.5">{v.map((x) => <Chip key={x} outline>{x}</Chip>)}</div></div> : null)}
+              </div>
+            </Section>
+            <Section title="Schema markup (JSON-LD)" className="xl:col-span-2" description="No aggregateRating is emitted on purpose: publishing ratings you did not collect breaks Google’s structured-data policy" action={<Button size="sm" variant="outline" onClick={() => copyText(jsonLdSnippet(enr.seo.jsonLd), "JSON-LD copied")}><Copy /> Copy snippet</Button>}>
+              <Pre mono>{JSON.stringify(enr.seo.jsonLd, null, 2)}</Pre>
+            </Section>
           </div>
         </TabsContent>
 

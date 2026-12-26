@@ -274,12 +274,12 @@ function build(t: T, i: number): Product {
 
 export const CATALOG: Product[] = T.map(build);
 export const ALL_SOURCES: { id: SourceId; label: string; hint: string }[] = [
-  { id: "new_arrivals", label: "New Arrivals", hint: "Listed on CJ in the last 30 days" },
+  { id: "new_arrivals", label: "New Arrivals", hint: "Listed by the supplier in the last 30 days" },
   { id: "trending", label: "Trending", hint: "Fastest-growing listing + search momentum" },
-  { id: "best_sellers", label: "Best Sellers", hint: "Highest CJ order volume" },
+  { id: "best_sellers", label: "Best Sellers", hint: "Highest supplier order volume" },
   { id: "fast_shipping", label: "Fast Shipping", hint: "≤ 9 day delivery" },
   { id: "warehouse", label: "Local Warehouses", hint: "US · UK · EU stock" },
   { id: "highest_discount", label: "Highest Discount", hint: "Largest price drops" },
   { id: "recently_updated", label: "Recently Updated", hint: "Fresh stock or price change" },
-  { id: "most_wishlisted", label: "Most Wishlisted", hint: "CJ favourites, where exposed" },
+  { id: "most_wishlisted", label: "Most Wishlisted", hint: "Supplier favourites, where exposed" },
 ];

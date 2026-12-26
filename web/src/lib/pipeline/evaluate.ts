@@ -1,5 +1,9 @@
 import { COUNTERFEIT_PHRASE, RESTRICTED, TRADEMARKS, hookHeuristic } from "../scoring";
 import type { CjEvaluation, CjPricing, CjProduct, Driver, ProfitBreakdown, RuleResult, ScoreResult, Settings } from "../types";
+import { DEFAULT_SUPPLIER } from "../suppliers/registry";
+
+/** Wording names the supplier from the registry, so it follows when another supplier is shown. */
+const SUPPLIER = DEFAULT_SUPPLIER.name;
 
 /**
  * Evaluation of the user's own CJ products. It uses ONLY what CJ sent and what the user typed (shipping cost, multiplier, fee rates).
@@ -47,18 +51,18 @@ export function cjRules(p: CjProduct, s: Settings): RuleResult[] {
   const add = (id: string, label: string, passed: boolean, detail: string) => out.push({ id, label, passed, severity: "reject", detail });
   const unknown = (id: string, label: string, detail: string) => out.push({ id, label, passed: true, severity: "warn", detail });
 
-  add("available", "Available at CJ", p.availability === "active", p.availability === "active" ? "Listed by CJ at the last sync" : `CJ reports it as ${p.availability}`);
+  add("available", `Available at ${SUPPLIER}`, p.availability === "active", p.availability === "active" ? `Listed by ${SUPPLIER} at the last sync` : `${SUPPLIER} reports it as ${p.availability}`);
 
-  if (r.requireStock && p.inventory === null) unknown("stock", "In stock", "Stock unknown: CJ gave no numbers");
+  if (r.requireStock && p.inventory === null) unknown("stock", "In stock", `Stock unknown: ${SUPPLIER} gave no numbers`);
   else add("stock", "In stock", !r.requireStock || (p.inventory ?? 0) > 0, p.inventory === null ? "Stock unknown" : p.inventory > 0 ? `${p.inventory.toLocaleString()} units at the last sync` : "Out of stock");
 
-  unknown("supplier", "Supplier rating", "Supplier rating unknown: CJ does not provide one");
-  add("images", "Has product images", !r.requireImages || p.images.length > 0, p.images.length ? `${p.images.length} images from CJ` : "No product images");
+  unknown("supplier", "Supplier rating", `Supplier rating unknown: ${SUPPLIER} does not provide one`);
+  add("images", "Has product images", !r.requireImages || p.images.length > 0, p.images.length ? `${p.images.length} images from ${SUPPLIER}` : "No product images");
 
   const days = p.deliveryMax ?? p.deliveryMin;
-  const label = `CJ delivery cycle ≤ ${r.maxShippingDays} days`;
+  const label = `${SUPPLIER} delivery cycle ≤ ${r.maxShippingDays} days`;
   if (days === null) unknown("shipping", label, "Delivery time unknown");
-  else add("shipping", label, days <= r.maxShippingDays, `${deliveryText(p)} (as reported by CJ)`);
+  else add("shipping", label, days <= r.maxShippingDays, `${deliveryText(p)} (as reported by ${SUPPLIER})`);
 
   const weightLabel = `Weight ≤ ${r.maxWeightKg} kg (premium exempt)`;
   if (p.weightKg === null) unknown("weight", weightLabel, "Weight unknown");
@@ -76,7 +80,7 @@ export function cjRules(p: CjProduct, s: Settings): RuleResult[] {
   const brand = text.match(CJ_TRADEMARKS)?.[0] ?? p.title.match(COUNTERFEIT_PHRASE)?.[0];
   add("trademark", "No trademark / counterfeit risk", !r.blockTrademarks || !brand, brand ? `Possible brand infringement (${brand})` : "No brand terms detected");
 
-  if (p.cost === null) unknown("price", "CJ price", "CJ gave no price: it cannot be priced or exported");
+  if (p.cost === null) unknown("price", `${SUPPLIER} price`, `${SUPPLIER} gave no price: it cannot be priced or exported`);
   return out;
 }
 
@@ -100,7 +104,7 @@ export function cjLogistics(p: CjProduct, s: Settings): ScoreResult | null {
   if (days.length) {
     const mid = days.reduce((a, b) => a + b, 0) / days.length;
     const pts = Math.max(0, Math.min(100, ((11 - mid) / 7) * 100));
-    parts.push({ pts, weight: 0.35, driver: { label: "Delivery speed", detail: `${deliveryText(p)} (as reported by CJ)`, tone: tone(pts) } });
+    parts.push({ pts, weight: 0.35, driver: { label: "Delivery speed", detail: `${deliveryText(p)} (as reported by ${SUPPLIER})`, tone: tone(pts) } });
   }
   const countries = stockCountries(p);
   if (countries.length) {
@@ -129,8 +133,8 @@ export function exportBlockers(p: CjProduct, s: Settings): string[] {
   const failed = cjRules(p, s).filter((r) => !r.passed);
   if (failed.length) out.push(...failed.map((r) => r.detail));
   if (cjPricing(s).shippingCost === null) out.push("Enter your shipping cost in the Scoring lab");
-  if (p.cost === null) out.push("CJ gave no price");
-  else if (!p.variants.some((v) => v.cost !== null)) out.push("CJ sent no priced option");
-  if (p.currency !== "USD") out.push(`CJ price is in ${p.currency}, not USD`);
+  if (p.cost === null) out.push(`${SUPPLIER} gave no price`);
+  else if (!p.variants.some((v) => v.cost !== null)) out.push(`${SUPPLIER} sent no priced option`);
+  if (p.currency !== "USD") out.push(`${SUPPLIER} price is in ${p.currency}, not USD`);
   return out;
 }

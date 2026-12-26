@@ -20,24 +20,25 @@ export function AuthForm({ next }: { next: string }) {
 
   return (
     <div>
-      <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)} className="mb-5">
-        <TabsList className="w-full"><TabsTrigger value="signin">Sign in</TabsTrigger><TabsTrigger value="signup">Create account</TabsTrigger><TabsTrigger value="link">Email link</TabsTrigger></TabsList>
+      <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)} className="mb-6">
+        <TabsList className="h-10 w-full"><TabsTrigger value="signin">Sign in</TabsTrigger><TabsTrigger value="signup">Create account</TabsTrigger><TabsTrigger value="link">Email link</TabsTrigger></TabsList>
       </Tabs>
-      <form action={action} className="space-y-4" noValidate>
+      <form action={action} className="space-y-5" noValidate>
         <input type="hidden" name="next" value={next} />
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <Label htmlFor="email">Email</Label>
-          <Input id="email" name="email" type="email" autoComplete="email" required className="h-10" aria-invalid={!!state.error} aria-describedby="auth-feedback" />
+          <Input id="email" name="email" type="email" autoComplete="email" required className="h-11" aria-invalid={!!state.error} aria-describedby="auth-feedback" />
         </div>
         {mode !== "link" && (
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <Label htmlFor="password">Password</Label>
-            <Input id="password" name="password" type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} required minLength={10} className="h-10" aria-invalid={!!state.error} aria-describedby="auth-feedback" />
-            {mode === "signup" && <p className="text-xs text-muted-foreground">At least 10 characters.</p>}
+            <Input id="password" name="password" type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} required minLength={10} className="h-11" aria-invalid={!!state.error} aria-describedby="auth-feedback" />
+            {mode === "signup" && <p className="text-[13px] text-muted-foreground">At least 10 characters</p>}
           </div>
         )}
-        <div id="auth-feedback" aria-live="polite" className="min-h-5 text-sm">
-          {state.error && <p className="text-[var(--score-low)]" role="alert">{state.error}</p>}
+        {mode === "link" && <p className="text-[13px] leading-5 text-muted-foreground">We email you a one-time link. No password needed</p>}
+        <div id="auth-feedback" aria-live="polite" className="min-h-5 text-[14px] leading-5">
+          {state.error && <p className="text-[var(--destructive)]" role="alert">{state.error}</p>}
           {state.message && <p className="text-[var(--score-great)]">{state.message}</p>}
         </div>
         <Button type="submit" size="lg" className="w-full" disabled={pending}>

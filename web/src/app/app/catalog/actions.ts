@@ -136,7 +136,7 @@ export async function hydrateSelected(_prev: ActionState, formData: FormData): P
   if (!ctx.ok) return ctx.state;
   if (!rateLimit(`catalog-hydrate:${ctx.userId}`, 10, 60_000).ok) return { ok: false, message: "Too many attempts. Please wait a minute and try again." };
   const parsed = HydrateSelectedInput.safeParse({ connectionId: text(formData, "connectionId"), provider: text(formData, "provider") });
-  if (!parsed.success) return { ok: false, message: "Connect your CJ account first." };
+  if (!parsed.success) return { ok: false, message: "Connect a supplier account first." };
   const supabase = await createClient();
   const sel = await supabase.from("catalog_selections").select("supplier_product_id").eq("workspace_id", ctx.workspaceId).eq("provider", parsed.data.provider).order("created_at").limit(200);
   if (sel.error) return { ok: false, message: "We couldn’t read your shortlist. Please try again." };

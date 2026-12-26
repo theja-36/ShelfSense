@@ -116,114 +116,91 @@ Auth (Phase 2)                         ├─ Scoring lab ✔
 
 ## 8. Design System and Visual Direction
 
-### 8.1 Direction — "Glacier"
+Rewritten 2026-12-01 for the Stockroom redesign (replaces "Glacier"). Source of truth: `web/src/app/globals.css`, `web/src/components/art/`, `web/src/components/ui/`.
 
-**Brand personality:** precise, calm, quietly confident — a scientist's instrument panel with warmth, not a crypto dashboard. Arctic metaphor: *clarity under pressure, sorting signal from noise.*
+### 8.1 Direction — "Stockroom"
 
-**How it avoids the generic-AI look**
+- **Product.** Dropshippers connect their own suppliers, filter out risky products, score the rest with reasons, and export store-ready listings.
+- **Character.** Sturdy, cheerful, exact.
+- **World.** A well-run stockroom: kraft crates, steel shelving, packing tape, shipping labels, hi-vis orange.
+- **Moments.** One illustrated piece of the stockroom per screen (shelves on the landing page, a conveyor on sync and pipeline, a scale in the scoring lab, a loading dock for integrations, a pallet meter for budgets, a parcel for exports). Everything around it stays quiet.
+- **Signature.** The kraft stock tag (`SkuTag`), used only for product ids, SKUs and supplier names on products.
 
-1. **Serif display accent** (Instrument Serif, italic for emphasis) against a neutral grotesque — no purple-gradient-on-black cliché; the aurora gradient is used *only* for one hero glow, one CTA card and the logo mark.
-2. **Numbers are the hero.** Tabular numerals, big score rings, mono for SKUs; chrome stays quiet.
-3. **Colour means something:** the only saturated colours are the four score bands (mint / cyan / amber / rose). Everything else is ink and ice.
-4. **Honest empty/low-confidence states** instead of fake polish.
+Chrome is paper and graphite with one accent. Colour lives in the art and in the four score bands.
 
-**Layout style:** left rail + glass top bar; 1400px max content width; 24–32px page gutters; cards on a 1px border with a faint inner highlight (no heavy drop shadows).
+### 8.2 Colour tokens
 
-### 8.2 Colour tokens (as implemented in `globals.css`, OKLCH)
-
-| Token | Light | Dark | Use |
+| Token | Light (day shift, default) | Dark (night shift) | Use |
 |---|---|---|---|
-| `--background` | `oklch(.985 .006 230)` frost | `oklch(.15 .028 258)` deep ink | Page |
-| `--card` | `oklch(1 0 0)` | `oklch(.19 .03 258)` | Surfaces |
-| `--foreground` | `oklch(.2 .03 255)` | `oklch(.96 .01 230)` | Text |
-| `--muted-foreground` | `oklch(.5 .03 250)` | `oklch(.72 .03 240)` | Secondary text (≥ 4.5:1) |
-| `--primary` | `oklch(.52 .13 228)` glacier blue | `oklch(.84 .12 205)` ice cyan | Actions, focus, active nav |
-| `--border` | `oklch(.9 .015 240)` | `oklch(1 0 0 / 8%)` | Hairlines |
-| `--score-great` | `oklch(.6 .15 160)` | `oklch(.82 .17 160)` | ≥ 80 |
-| `--score-good` | `oklch(.58 .12 225)` | `oklch(.82 .12 215)` | 70–79 |
-| `--score-mid` | `oklch(.7 .15 75)` | `oklch(.83 .15 82)` | 55–69 |
-| `--score-low` | `oklch(.6 .2 20)` | `oklch(.72 .17 20)` | < 55 / rejected |
-| `--aurora` | cyan → violet → mint gradient | same, lighter | Rare accent only |
+| `--background` | `#f6f4f0` | `#161513` | Page |
+| `--card` | `#ffffff` | `#1c1a18` | Surfaces |
+| `--raised` | `#efece6` | `#262421` | Inputs, active rows, track fills |
+| `--foreground` | `#1c1915` | `#efe9de` | Primary text; `ink` button fill |
+| `--muted-foreground` | `#6f675c` | `#a39b8f` | Secondary text and icons |
+| `--primary` | `#cf4510` safety orange (4.6:1 with white) | `#ff7a2e` with dark text | Primary action, selection, the one key figure |
+| `--border` | ink at 9% | text at 8% | Hairlines |
+| `--score-great/good/mid/low` | `#23804f` `#3c6898` `#a86a12` `#c83a30` | `#4cc38a` `#7fa8d9` `#e0a93b` `#e5534b` | Score bands only |
+| Art palette | `--kraft*`, `--tape`, `--label`, `--steel*`, `--shelf`, `--hivis*`, `--pallet`, `--floor` | dimmed versions | Illustrations only |
 
-Dark is the default (`next-themes`, `defaultTheme="dark"`, system-aware, toggle in top bar ✔).
+No gradients between hues, no glows, no glass. Light is the default theme; the toggle switches to night shift.
 
 ### 8.3 Typography
 
 | Role | Font | Notes |
 |---|---|---|
-| UI | **Geist** (variable) | Body 14–15px / 1.5 |
-| Display | **Instrument Serif** (regular + italic) | Page titles, big numbers, marketing headlines; `letter-spacing:-0.01em` |
-| Data | **Geist Mono** | SKUs, JSON, CSV, code |
+| Interface and headlines | **Figtree** 400 / 500 (600 rare) | Hierarchy from size and colour, not weight |
+| Figures and identifiers | **Geist Mono** | Scores, points, money, SKUs; always `tabular-nums` |
 
-**Scale:** 11 (meta) · 12 (caption) · 13–14 (body) · 16 (lead) · 20 · 24 · 30 (h2 app) · 36–40 (h1 app, serif) · 48–72 (marketing, serif). Numerals use `tabular-nums` everywhere numbers align.
+Scale: 12 meta · 13–14 secondary · 14–15 body · 16 wordmark · 28–32 page title · 56–72 landing headline. Sentence case everywhere: no uppercase tracked labels, no italic, no exclamation marks.
 
-### 8.4 Spacing, radius, elevation, borders
+### 8.4 Spacing, radius, elevation
 
-- **Spacing:** 4px base — 4, 8, 12, 16, 20, 24, 32, 48, 64, 80.
-- **Radius:** `--radius: 0.75rem`; derived sm 0.6× · md 0.8× · lg 1× · xl 1.4× (cards) · 2xl 1.8× (hero card) · full (pills, rings).
-- **Elevation:** `--shadow-card` = 1px top inner highlight + a soft, wide, low-opacity drop. Popovers/modals use the popover surface + 1px border; no stacked shadows.
-- **Borders:** 1px `--border`; focus ring 3px `--ring` at 50% opacity (WCAG 2.2 focus appearance).
-- **Glass:** `backdrop-blur(14px) saturate(1.2)` on top bar and the hero funnel card only.
+- 4px grid: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64.
+- Radius: tags 4–6 · controls 8–10 · cards 14 · panels 18. Nested radius = outer − padding.
+- Light: `--shadow-card` (1px, 5%) on cards, `--shadow-float` on popovers. Dark: surface steps and hairlines only.
+- Sidebar 248px, header 56px, content capped at 1440px.
 
-### 8.5 Components (shadcn/ui on Base UI primitives, owned in `src/components/ui`)
+### 8.5 Components
 
 | Component | Spec |
 |---|---|
-| **Button** | 4 sizes (xs 24 / sm 28 / md 32 / lg 36px), variants *default* (primary), *outline*, *secondary*, *ghost*, *destructive*, *link*; press = 1px down; icons 16px at 4px gap |
-| **Input / Select / Textarea / Slider / Switch** | 32px height, 1px border, ring on focus, error state = destructive border + `aria-invalid` |
-| **Card (`.surface`)** | 12–20px radius, 1px border, inner highlight, 16–24px padding |
-| **Table** | Sticky header, 12px uppercase labels optional, row hover tint, sortable headers with `aria-sort`, horizontal scroll container < 1024px |
-| **Tabs** | Pill segmented control; wraps (`h-auto!`) on narrow screens |
-| **Dialog / Sheet / Command** | Base UI portal, focus trap, ESC, `aria-labelledby` required; sheet used for mobile nav |
-| **Toast (Sonner)** | Bottom-right, one-line, success/info/error icons |
-| **ScoreRing** | SVG circle, stroke 4–7px, colour by band, animates 900ms, `role="img"` with label |
-| **ScorePill / StageBadge** | Tinted background `color-mix(… 14%)`, never colour-only: always numeric/word |
-| **Funnel** | Bars scale to first step; each bar shows value and % drop |
-| **Empty state** | 48px icon disc, h3, ≤ 2 lines, one primary action |
-| **KPI card** | Label + icon, serif 36–40px value with count-up, hint line |
+| **Button** | xs 28 · sm 32 · default 36 · lg 44px. Variants `default` (orange), `ink` (text colour fill), `outline`, `secondary`, `ghost`, `destructive`, `link`. Press scales to 0.98; named transitions only |
+| **Inputs** | 36px, 10px radius, card fill, orange focus ring at 20% |
+| **Card / `.surface`** | 14px radius, hairline, 20px padding |
+| **ScorePill** | Mono figure with a band-coloured dot; never colour alone |
+| **StageBadge** | Raised tag with a dot and the stage word |
+| **SupplierBadge** | `SkuTag` with the supplier name from the registry (`@/lib/suppliers/registry`) |
+| **ProductThumb / ProductArt** | Real supplier photo when one exists; otherwise a crate stamped with the category icon |
+| **PageHeader** | Optional muted eyebrow, 28–32px title, optional small art |
+| **EmptyState / StatusScreen** | A stockroom illustration, a plain title, one line, one action |
+| **Funnel** | Kraft steps fading toward the track, the last step in the accent |
 
-### 8.4 Dashboards & data viz rules
+### 8.6 Illustrations (`web/src/components/art/`)
 
-- One accent per chart; semantic colours only for score bands.
-- Direct labels over legends; every chart has a numeric equivalent.
-- Histogram bins = 10 points; funnel steps always monotonic; radar uses the 7 short codes (TRD/VIR/HOK/PRF/CMP/SAT/LOG).
+Drawn in SVG from shared primitives (`Crate`, `ShelfUnit`, `Pallet`, `Forklift`, `ShippingLabel`, `Barcode`), coloured only by theme variables so they follow both themes.
 
-### 8.6 Motion principles
+| Scene | Used for | Motion |
+|---|---|---|
+| `StockroomScene` | Landing, sign-in | Crates drop onto the shelves once |
+| `ConveyorArt` | Supplier sync, pipeline | Belt and crates run only while a job runs |
+| `ScaleArt` | Scoring | Needle swings to the score |
+| `DockArt` | Integrations, onboarding | Doors roll up when a connection is live |
+| `PalletMeterArt` | Usage and budgets | Crates stack up to the capacity line |
+| `ParcelArt` | Exports | Parcels drop in once |
+| `EmptyShelfArt` | Empty states | None |
+| `LoadingStackArt` | `loading.tsx` | Crates stack while loading |
+| `LostCrateArt`, `SpilledCratesArt` | 404, errors | None |
 
-| Principle | Rule |
-|---|---|
-| **Purposeful** | Motion explains cause/effect (a phase completing, a score changing) — not decoration |
-| **Durations** | 120–180ms micro (hover/press) · 250–400ms layout/enter · 800–900ms data reveal · ≥ 6s ambient |
-| **Easing** | `cubic-bezier(.22,1,.36,1)` (out-expo-ish) for entrances; springs (stiffness 500, damping 40) for the nav pill ✔ |
-| **Stagger** | 60–80ms between siblings, max 6 items |
-| **Reduced motion** | Every animation checks `useReducedMotion()` / `prefers-reduced-motion`; data still appears, instantly ✔ |
-| **Performance** | Animate `transform`/`opacity`; SVG `stroke-dashoffset` for rings; no layout-thrashing animations |
+### 8.7 Motion
 
-**Library choices:** **Motion** (`motion/react`) for everything above ✔. **GSAP** only if you need timeline-driven scroll storytelling (marketing site) — now free incl. plugins under its Standard "No Charge" license, but restricted for no-code animation tools. **Lenis** for smooth scroll on the landing page only. **Auto-Animate** for list add/remove (e.g. approvals). Avoid 3D (react-three-fiber) unless the landing hero genuinely needs it — it's a heavy dependency.
-
-### 8.7 Micro-interactions catalogue
-
-1. Nav pill glides between items (shared `layoutId`) ✔
-2. Score rings sweep to value ✔; funnel bars grow ✔; KPI count-up ✔
-3. Phase dots morph *icon → spinner → check* ✔
-4. Copy buttons appear on hover/focus; toast confirms ✔
-5. Approve button flips label/variant with a check ✔
-6. Slider drag re-ranks list live (no debounce needed) ✔
-7. Tab content cross-fades (120ms) — Phase 5 polish
-8. Confetti-free success: a calm green completion banner with the numbers ✔ (delight through clarity, not gimmicks)
+- One curve, `--ease` = `cubic-bezier(0.22, 1, 0.36, 1)`. Hover 120–180ms, menus 160–220ms, entrances 300–500ms.
+- Motion must say something true: something is running, a value changed, content arrived. No floating, parallax, shimmer or bouncy springs.
+- `prefers-reduced-motion` stops every illustration animation and transition (`globals.css`).
 
 ### 8.8 Accessibility checklist (WCAG 2.2 AA target)
 
-- Contrast ≥ 4.5:1 text, ≥ 3:1 UI; verified for both themes in token design.
-- Visible focus on every interactive element; no focus traps except modals.
-- All icon-only buttons have `aria-label` ✔; charts have text equivalents.
-- Respect `prefers-reduced-motion` ✔; no auto-playing media.
-- Forms: associated labels, `aria-invalid`, error summary, 24×24px minimum target (WCAG 2.2).
-- Test with VoiceOver + keyboard-only pass before each phase demo (checklist in `04`).
-
-### 8.9 Iconography & illustration
-
-- **Icons:** Lucide (ISC) at 16/20px, 1.5px stroke, inherits `currentColor`.
-- **Product art:** generated gradient tiles + category glyph (never real photos until the user uploads) ✔.
-- **Illustration:** none in-app; marketing uses the live product UI as the illustration (funnel, rings) — more credible than stock art.
-- **Logo:** hexagonal ice-crystal "A" with aurora stroke ✔ (`components/brand.tsx`).
+- Text contrast ≥ 4.5:1 in both themes; the light primary was darkened to `#cf4510` for white text.
+- Visible focus ring on every control; icon-only buttons carry `aria-label`.
+- Illustrations are `aria-hidden` unless they carry meaning, then `role="img"` with a label.
+- Score and stage never rely on colour alone.
+- Every route has loading, error and not-found states.

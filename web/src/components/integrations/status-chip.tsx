@@ -15,7 +15,7 @@ const META: Record<ConnectionStatus, { label: string; tone: "great" | "good" | "
   invalid_credentials: { label: "Key rejected", tone: "low", icon: XCircle },
   token_expired: { label: "Token expired", tone: "mid", icon: Clock },
   rate_limited: { label: "Paused (rate limit)", tone: "mid", icon: PauseCircle },
-  suspended: { label: "Suspended by CJ", tone: "low", icon: ShieldAlert },
+  suspended: { label: "Suspended by the supplier", tone: "low", icon: ShieldAlert },
   waiting_capacity: { label: "Waiting for capacity", tone: "mid", icon: Clock },
   error: { label: "Error", tone: "low", icon: AlertTriangle },
   disconnecting: { label: "Disconnecting…", tone: "muted", icon: Loader2 },
@@ -30,10 +30,10 @@ export function StatusChip({ status, className }: { status: ConnectionStatus; cl
   const color = COLOR[m.tone];
   const spin = status === "verifying" || status === "disconnecting";
   return (
-    <span role="status" aria-live="polite" className={cn("relative inline-flex h-6 items-center overflow-hidden rounded-full border px-2.5 text-xs font-medium", className)} style={{ color, borderColor: `color-mix(in oklch, ${color} 30%, transparent)`, background: `color-mix(in oklch, ${color} 10%, transparent)` }}>
+    <span role="status" aria-live="polite" className={cn("relative inline-flex h-7 shrink-0 items-center overflow-hidden rounded-[8px] border bg-raised px-2.5 text-[13px] text-foreground", className)}>
       <AnimatePresence mode="wait" initial={false}>
-        <motion.span key={status} initial={reduce ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? undefined : { opacity: 0, y: -4 }} transition={{ duration: 0.15 }} className="inline-flex items-center gap-1.5">
-          <m.icon className={cn("size-3.5", spin && "animate-spin")} />
+        <motion.span key={status} initial={reduce ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? undefined : { opacity: 0, y: -4 }} transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }} className="inline-flex items-center gap-1.5">
+          {spin ? <m.icon className="size-3.5 animate-spin text-muted-foreground" /> : <span aria-hidden className="size-2 rounded-full" style={{ background: color }} />}
           {m.label}
         </motion.span>
       </AnimatePresence>

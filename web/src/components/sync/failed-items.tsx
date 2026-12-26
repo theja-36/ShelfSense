@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { dismissFailedItems, retryFailedItems } from "@/app/app/sync/actions";
 import { retryCost, retryLimit, type FailedGroup } from "@/lib/failures/failures";
 import type { ActionState } from "@/lib/integrations/lifecycle";
+import { DEFAULT_SUPPLIER } from "@/lib/suppliers/registry";
 
 const IDLE: ActionState = { ok: false };
 
@@ -19,12 +20,12 @@ export function FailedGroupList({ group, canAct, retryBlocked }: { group: Failed
   const chosen = group.rows.filter((r) => picked.has(r.id)).map((r) => r.id);
   const [, retry, retrying] = useActionState(async (prev: ActionState, fd: FormData) => {
     const r = await retryFailedItems(prev, fd);
-    if (r.ok) { setPicked(new Set()); toast.success("Retrying…"); } else if (r.message) toast.error(r.message);
+    if (r.ok) { setPicked(new Set()); toast.success("Retrying"); } else if (r.message) toast.error(r.message);
     return r;
   }, IDLE);
   const [, dismiss, dismissing] = useActionState(async (prev: ActionState, fd: FormData) => {
     const r = await dismissFailedItems(prev, fd);
-    if (r.ok) { setPicked(new Set()); toast.success("Dismissed."); } else if (r.message) toast.error(r.message);
+    if (r.ok) { setPicked(new Set()); toast.success("Dismissed"); } else if (r.message) toast.error(r.message);
     return r;
   }, IDLE);
   const send = (action: (fd: FormData) => void) => {
@@ -41,7 +42,7 @@ export function FailedGroupList({ group, canAct, retryBlocked }: { group: Failed
     <fieldset className="grid gap-2 px-5 py-4">
       <legend className="sr-only">{group.label}</legend>
       <div className="flex flex-wrap items-center gap-3">
-        <h3 className="mr-auto text-sm font-medium">{group.label} <span className="text-xs font-normal text-muted-foreground">({group.rows.length} {group.rows.length === 1 ? noun : `${noun}s`})</span></h3>
+        <h3 className="mr-auto text-[14px] font-medium">{group.label} <span className="tabular ml-1 font-mono text-[12px] font-normal text-muted-foreground">{group.rows.length} {group.rows.length === 1 ? noun : `${noun}s`}</span></h3>
         {canAct && (
           <>
             <Button type="button" variant="ghost" size="sm" onClick={() => setPicked(new Set(all ? [] : group.rows.slice(0, limit).map((r) => r.id)))}>
@@ -57,22 +58,22 @@ export function FailedGroupList({ group, canAct, retryBlocked }: { group: Failed
         )}
       </div>
       {canAct && chosen.length > 0 && (
-        <p className="text-xs text-muted-foreground" aria-live="polite">
-          {tooMany ? `Retry works on up to ${limit} ${noun}s at a time.` : <>Retrying uses up to <span className="tabular font-medium text-foreground">{retryCost(group.products, chosen.length)}</span> CJ points.</>}
+        <p className="text-[13px] text-muted-foreground" aria-live="polite">
+          {tooMany ? `Retry works on up to ${limit} ${noun}s at a time.` : <>Retrying uses up to <span className="tabular font-mono text-foreground">{retryCost(group.products, chosen.length)}</span> {DEFAULT_SUPPLIER.name} points.</>}
           {retryBlocked ? ` ${retryBlocked}` : ""}
         </p>
       )}
-      <ul className="grid max-h-72 gap-1 overflow-auto">
+      <ul className="scrollbar-thin grid max-h-72 gap-0.5 overflow-auto rounded-[10px] bg-raised/40 p-1">
         {group.rows.map((r) => (
           <li key={r.id}>
-            <label className="flex items-start gap-2 text-xs">
+            <label className="flex min-h-8 items-start gap-2.5 rounded-[8px] px-2 py-1.5 text-[13px] transition-colors hover:bg-card">
               {canAct && (
-                <input type="checkbox" className="mt-0.5 size-3.5 accent-[var(--primary)]" checked={picked.has(r.id)}
+                <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={picked.has(r.id)}
                   onChange={(e) => setPicked((prev) => { const next = new Set(prev); if (e.target.checked) next.add(r.id); else next.delete(r.id); return next; })} />
               )}
               <span className="min-w-0">
                 <span className="font-medium">{r.label}</span>
-                <span className="text-muted-foreground"> · {r.reason} · {r.when}</span>
+                <span className="text-muted-foreground"> · {r.reason} · </span><span className="font-mono text-[12px] text-muted-foreground">{r.when}</span>
               </span>
             </label>
           </li>

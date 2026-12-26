@@ -159,7 +159,7 @@ export interface CjProduct {
   category: CategoryOrOther;
   subcategory: string;
   categoryPath: string;
-  /** https only; not displayed by the app, passed to the store import file */
+  /** https only; shown in the product gallery and passed to the store import file */
   images: string[];
   variants: CjVariant[];
   supplier: string | null;

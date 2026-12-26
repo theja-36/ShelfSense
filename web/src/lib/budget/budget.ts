@@ -5,6 +5,9 @@
 import { z } from "zod";
 import { DEFAULT_SUPPLIER } from "../suppliers/registry";
 
+/** Wording names the supplier from the registry, so it follows when another supplier is shown. */
+const SUPPLIER = DEFAULT_SUPPLIER.name;
+
 /** Choices below the standard 60 % share. "standard" removes the workspace's own cap. */
 export const CAP_CHOICES = [55, 50, 45, 40, 35, 30, 25, 20, 15, 10] as const;
 export const CapInput = z.object({ pct: z.enum(["standard", ...CAP_CHOICES.map(String)]).transform((v) => (v === "standard" ? null : Number(v))) });
@@ -56,7 +59,7 @@ export function budgetNotice(b: BudgetStatus | null | undefined, supplier: strin
 
 const ACTIVITY: Record<string, string> = {
   discovery: "Product searches", hydrate: "Loading product details", refresh: "Scheduled updates",
-  webhook_refresh: "Updates after CJ alerts", webhook_sync: "Setting up CJ alerts", saved_search: "Scheduled searches",
+  webhook_refresh: `Updates after ${SUPPLIER} alerts`, webhook_sync: `Setting up ${SUPPLIER} alerts`, saved_search: "Scheduled searches",
 };
 export const activityLabel = (kind: string | null | undefined) => (kind && ACTIVITY[kind]) || "Other";
 /** Runs the Sync history lists (alert set-up runs are not shown there). */
@@ -71,7 +74,7 @@ export function receiptText(r: Pick<Receipt, "status" | "points" | "pct" | "job_
   switch (r.status) {
     case "charged": return { what, outcome: r.points > 0 ? "Charged" : "Not charged", points: r.points };
     case "returned": return { what, outcome: "Not charged", points: r.points };
-    case "assumed": return { what, outcome: "Counted as spent (the run stopped before CJ’s answer)", points: r.points };
+    case "assumed": return { what, outcome: `Counted as spent (the run stopped before ${SUPPLIER}’s answer)`, points: r.points };
     default: return { what, outcome: "Held while running", points: r.points };
   }
 }

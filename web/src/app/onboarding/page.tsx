@@ -15,12 +15,9 @@ export default async function OnboardingPage() {
   if (done?.length) redirect("/app");
   const defaultName = `${(user.email ?? "My").split("@")[0]}'s store`;
   return (
-    <main className="relative grid min-h-screen place-items-center overflow-hidden px-5 py-12">
-      <div className="bg-grid pointer-events-none absolute inset-0" />
-      <div className="surface glass relative z-10 w-full max-w-[520px] p-7">
-        <div className="mb-6"><Wordmark /></div>
-        <OnboardingForm defaultName={defaultName} />
-      </div>
+    <main className="flex min-h-screen flex-col">
+      <div className="px-4 pt-8 sm:px-10"><Wordmark /></div>
+      <OnboardingForm defaultName={defaultName} />
     </main>
   );
 }

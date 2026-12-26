@@ -5,6 +5,10 @@
 import { z } from "zod";
 import { utcWhen } from "../budget/budget";
 import { HYDRATE_POINTS } from "../catalog/catalog";
+import { DEFAULT_SUPPLIER } from "../suppliers/registry";
+
+/** Wording names the supplier from the registry, so it follows when another supplier is shown. */
+const SUPPLIER = DEFAULT_SUPPLIER.name;
 
 export const REFRESH_HOURS = [6, 12, 24, 48, 168] as const;
 export const REFRESH_LABEL: Record<(typeof REFRESH_HOURS)[number], string> = {
@@ -24,41 +28,41 @@ export interface AlertsView { tone: "good" | "live" | "warn" | "idle"; label: st
 
 export function alertsView(state: string | null | undefined): AlertsView {
   switch (state) {
-    case "pending": return { tone: "live", label: "Turning on…", body: "The sync engine is registering the alert address with CJ.", canEnable: false, canDisable: true };
-    case "on": return { tone: "good", label: "On", body: "CJ tells us when a tracked product or its stock changes, and we re-read it.", canEnable: false, canDisable: true };
-    case "disabling": return { tone: "live", label: "Turning off…", body: "The sync engine is removing the alert address and product subscriptions at CJ.", canEnable: false, canDisable: false };
-    case "closed": return { tone: "warn", label: "Closed by CJ", body: "CJ stopped sending alerts. Turn them on again, or turn them off.", canEnable: true, canDisable: true };
-    default: return { tone: "idle", label: "Off", body: "CJ does not send us anything about your products.", canEnable: true, canDisable: false };
+    case "pending": return { tone: "live", label: "Turning on…", body: `The sync engine is registering the alert address with ${SUPPLIER}.`, canEnable: false, canDisable: true };
+    case "on": return { tone: "good", label: "On", body: `${SUPPLIER} tells us when a tracked product or its stock changes, and we re-read it.`, canEnable: false, canDisable: true };
+    case "disabling": return { tone: "live", label: "Turning off…", body: `The sync engine is removing the alert address and product subscriptions at ${SUPPLIER}.`, canEnable: false, canDisable: false };
+    case "closed": return { tone: "warn", label: `Closed by ${SUPPLIER}`, body: `${SUPPLIER} stopped sending alerts. Turn them on again, or turn them off.`, canEnable: true, canDisable: true };
+    default: return { tone: "idle", label: "Off", body: `${SUPPLIER} does not send us anything about your products.`, canEnable: true, canDisable: false };
   }
 }
 
 /** Why the last attempt to change alerts at CJ failed. Chosen by code from this table; the stored message is never shown. */
 export function alertsFailureText(code: string | null | undefined): string {
   switch (code) {
-    case "webhook_url_missing": return "The sync engine has no public web address configured, so CJ has nowhere to send alerts.";
-    case "supplier_rejected_webhook": return "CJ did not accept the alert address.";
-    case "budget_exceeded": return "Today’s CJ points limit was reached. It resets at 00:00 UTC.";
-    case "invalid_credentials": return "CJ rejected your key. Replace it in Settings → Integrations.";
-    case "connection_not_active": return "Your CJ connection isn’t active. Check it in Settings → Integrations.";
-    case "supplier_unavailable": case "network": return "CJ couldn’t be reached.";
-    case "supplier_unreadable": return "CJ answered in a format we couldn’t read.";
-    case "supplier_rejected": return "CJ rejected the request.";
+    case "webhook_url_missing": return `The sync engine has no public web address configured, so ${SUPPLIER} has nowhere to send alerts.`;
+    case "supplier_rejected_webhook": return `${SUPPLIER} did not accept the alert address.`;
+    case "budget_exceeded": return `Today’s ${SUPPLIER} points limit was reached. It resets at 00:00 UTC.`;
+    case "invalid_credentials": return `${SUPPLIER} rejected your key. Replace it in Settings → Integrations.`;
+    case "connection_not_active": return `Your ${SUPPLIER} connection isn’t active. Check it in Settings → Integrations.`;
+    case "supplier_unavailable": case "network": return `${SUPPLIER} couldn’t be reached.`;
+    case "supplier_unreadable": return `${SUPPLIER} answered in a format we couldn’t read.`;
+    case "supplier_rejected": return `${SUPPLIER} rejected the request.`;
     default: return "The change didn’t finish.";
   }
 }
 
 const WAIT_REASON: Record<string, string> = {
-  supplier_unavailable: "CJ couldn’t be reached",
-  ip_limit: "CJ didn’t allow access from our server address",
-  rate_limit: "CJ asked us to slow down",
-  quota: "your CJ points had run out",
+  supplier_unavailable: `${SUPPLIER} couldn’t be reached`,
+  ip_limit: `${SUPPLIER} didn’t allow access from our server address`,
+  rate_limit: `${SUPPLIER} asked us to slow down`,
+  quota: `your ${SUPPLIER} points had run out`,
 };
 
 /** Shown while scheduled work waits out a problem on CJ's side. Null when there is no wait left. */
 export function waitingText(reason: string | null | undefined, until: string | null | undefined, now: number = Date.now(), what: string = "Automatic updates"): string | null {
   const at = until ? Date.parse(until) : NaN;
   if (!until || !Number.isFinite(at) || at <= now) return null;
-  const why = (reason && WAIT_REASON[reason]) || "CJ had a problem";
+  const why = (reason && WAIT_REASON[reason]) || `${SUPPLIER} had a problem`;
   return `${what} are waiting because ${why}. They stay on and try again after ${utcWhen(until, new Date(now).toISOString().slice(0, 10))}.`;
 }
 

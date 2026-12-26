@@ -1,4 +1,5 @@
-import { Clock3, KeyRound, ShieldCheck } from "lucide-react";
+import { KeyRound, ShieldCheck } from "lucide-react";
+import { SkuTag } from "@/components/sku-tag";
 import type { Database } from "@/lib/supabase/database.types";
 import { providerName, renewalWarning, statusGuide } from "@/lib/integrations/lifecycle";
 import { SUPPLIERS, supplierByKey, type Supplier } from "@/lib/suppliers/registry";
@@ -42,6 +43,15 @@ const KIND_LABEL: Record<string, string> = {
   webhook_rejected: "Alert rejected", subscribe_refused: "Some alerts refused",
 };
 
+function Item({ term, children, mono }: { term: React.ReactNode; children: React.ReactNode; mono?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[12px] text-muted-foreground">{term}</dt>
+      <dd className={mono ? "mt-1 truncate font-mono text-[13px]" : "mt-1 truncate text-[14px]"}>{children}</dd>
+    </div>
+  );
+}
+
 export function ConnectionCard({ provider, connection, canManage, engineOnline = true, activity = [] }: {
   provider: string; connection: ConnectionRow | null; canManage: boolean; engineOnline?: boolean; activity?: ActivityRow[];
 }) {
@@ -59,48 +69,51 @@ export function ConnectionCard({ provider, connection, canManage, engineOnline =
   const waiting = live && (connection.status === "verifying" || connection.status === "pending");
   const renewal = live ? renewalWarning(connection.status, connection.token_renewal_failures, connection.access_expires_at, undefined, provider) : null;
   return (
-    <section className="surface p-5" aria-labelledby={`conn-${provider}`}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section className="surface overflow-hidden" aria-labelledby={`conn-${provider}`}>
+      <div className="flex flex-wrap items-start justify-between gap-4 p-5">
         <div className="min-w-0">
-          <h2 id={`conn-${provider}`} className="text-base font-semibold">{p.name}</h2>
-          <p className="mt-1 max-w-xl text-xs leading-relaxed text-muted-foreground">{p.blurb}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 id={`conn-${provider}`} className="text-[16px] font-medium">{p.name}</h3>
+            <SkuTag title="Provider key">{provider}</SkuTag>
+          </div>
+          <p className="mt-1.5 max-w-xl text-[13px] leading-5 text-muted-foreground">{p.blurb}</p>
         </div>
         <StatusChip status={(live ? connection.status : "disconnected") as ConnectionStatus} />
       </div>
 
       {live && guide && (guide.headline || guide.body || connection.status_message) && (
-        <div className="mt-4 rounded-xl border bg-muted/30 p-3 text-sm" role="status">
+        <div className="mx-5 mb-4 rounded-[10px] bg-raised p-3 text-[14px]" role="status">
           {guide.headline && <p className="font-medium">{guide.headline}</p>}
-          {guide.body && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{guide.body}</p>}
-          {connection.status_message && connection.status !== "active" && connection.status !== "verifying" && <p className="mt-1 text-xs text-muted-foreground">Details: {connection.status_message}</p>}
-          {waiting && !engineOnline && <p className="mt-1 text-xs text-[var(--score-mid)]">The sync engine isn’t running right now, so verification will start as soon as it is. Your key is safely stored.</p>}
+          {guide.body && <p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">{guide.body}</p>}
+          {connection.status_message && connection.status !== "active" && connection.status !== "verifying" && <p className="mt-1 text-[13px] text-muted-foreground">Details: {connection.status_message}</p>}
+          {waiting && !engineOnline && <p className="mt-1 text-[13px] text-[var(--score-mid)]">The sync engine isn’t running right now, so verification starts as soon as it is. Your key is stored safely.</p>}
         </div>
       )}
 
-      {renewal && <p role="alert" className="mt-4 rounded-xl border bg-muted/30 p-3 text-xs text-[var(--score-mid)]">{renewal}</p>}
+      {renewal && <p role="alert" className="mx-5 mb-4 rounded-[10px] border border-[color-mix(in_oklab,var(--score-mid),transparent_60%)] p-3 text-[13px] text-[var(--score-mid)]">{renewal}</p>}
 
       {live ? (
-        <dl className="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-          <div><dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Name</dt><dd className="truncate">{connection.label}</dd></div>
-          <div><dt className="flex items-center gap-1 text-[11px] uppercase tracking-wider text-muted-foreground"><KeyRound className="size-3" /> Key</dt><dd className="font-mono text-xs">{connection.key_hint ?? "—"}</dd></div>
-          <div><dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Connected</dt><dd>{fmt(connection.connected_at)}</dd></div>
-          <div><dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Last verified</dt><dd>{fmt(provider === "anthropic" && connection.status !== "active" ? null : connection.last_validated_at)}</dd></div>
+        <dl className="grid gap-x-6 gap-y-4 border-t px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Item term="Name">{connection.label}</Item>
+          <Item term={<span className="inline-flex items-center gap-1"><KeyRound className="size-3" /> Key</span>} mono>{connection.key_hint ?? "—"}</Item>
+          <Item term="Connected">{fmt(connection.connected_at)}</Item>
+          <Item term="Last verified">{fmt(provider === "anthropic" && connection.status !== "active" ? null : connection.last_validated_at)}</Item>
           {supplier && (
             <>
-              <div><dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Last successful sync</dt><dd>{fmt(connection.last_success_at)}</dd></div>
-              <div><dt className="text-[11px] uppercase tracking-wider text-muted-foreground">{supplier.name} level</dt><dd>{connection.account_level} · {connection.qps_limit} req/s</dd></div>
+              <Item term="Last successful sync">{fmt(connection.last_success_at)}</Item>
+              <Item term={`${supplier.name} account level`}><span className="font-mono text-[13px]">{connection.account_level} · {connection.qps_limit} req/s</span></Item>
             </>
           )}
         </dl>
       ) : (
-        <div className="mt-4 rounded-xl border border-dashed p-4 text-sm">
-          <p className="flex items-center gap-2 font-medium"><Clock3 className="size-4 text-primary" /> {empty.title}</p>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{canManage ? empty.admin : empty.other}</p>
+        <div className="mx-5 mb-4 rounded-[10px] border border-dashed p-4">
+          <p className="text-[14px] font-medium">{empty.title}</p>
+          <p className="mt-1 text-[13px] leading-5 text-muted-foreground">{canManage ? empty.admin : empty.other}</p>
         </div>
       )}
 
       {canManage && (
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 px-5 pb-4">
           {live && connection && guide ? (
             <>
               {guide.actions.includes("recheck") && <CheckAgainButton connectionId={connection.id} provider={provider} />}
@@ -112,20 +125,20 @@ export function ConnectionCard({ provider, connection, canManage, engineOnline =
       )}
 
       {live && activity.length > 0 && (
-        <details className="mt-4 text-xs">
-          <summary className="cursor-pointer select-none text-muted-foreground hover:text-foreground">Recent activity</summary>
-          <ul className="mt-2 grid gap-1">
+        <details className="group border-t px-5 py-3 text-[13px]">
+          <summary className="cursor-pointer select-none text-muted-foreground transition-colors hover:text-foreground">Recent activity <span className="font-mono text-[12px]">{activity.length}</span></summary>
+          <ul className="mt-2 grid">
             {activity.map((e) => (
-              <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-2 border-b border-dashed py-1 last:border-0">
-                <span><span className="font-medium">{label(e.kind, e.meta)}</span>{e.message && e.message !== label(e.kind, e.meta) ? <span className="text-muted-foreground"> · {e.message}</span> : null}</span>
-                <time className="text-muted-foreground" dateTime={e.created_at}>{fmt(e.created_at)}</time>
+              <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-2 border-b border-dashed py-2 last:border-0">
+                <span><span className="text-foreground">{label(e.kind, e.meta)}</span>{e.message && e.message !== label(e.kind, e.meta) ? <span className="text-muted-foreground"> · {e.message}</span> : null}</span>
+                <time className="font-mono text-[12px] text-muted-foreground" dateTime={e.created_at}>{fmt(e.created_at)}</time>
               </li>
             ))}
           </ul>
         </details>
       )}
 
-      <p className="mt-4 flex items-start gap-2 border-t pt-3 text-xs text-muted-foreground"><ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-[var(--score-great)]" /> Credentials are stored encrypted on the server. They are never sent back to your browser, and only the sync engine can decrypt them.</p>
+      <p className="flex items-start gap-2 border-t bg-raised/50 px-5 py-3 text-[12px] leading-[18px] text-muted-foreground"><ShieldCheck className="mt-px size-3.5 shrink-0" /> Stored encrypted on the server. Never sent back to your browser; only the sync engine can decrypt it</p>
     </section>
   );
 }

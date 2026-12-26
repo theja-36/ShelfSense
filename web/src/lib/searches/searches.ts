@@ -5,6 +5,10 @@
 import { z } from "zod";
 import { utcWhen } from "../budget/budget";
 import { failureText, POINTS_PER_PAGE } from "../sync/sync";
+import { DEFAULT_SUPPLIER } from "../suppliers/registry";
+
+/** Wording names the supplier from the registry, so it follows when another supplier is shown. */
+const SUPPLIER = DEFAULT_SUPPLIER.name;
 
 export const MAX_SAVED = 5;
 export const SEARCH_HOURS = [12, 24, 48, 168] as const;
@@ -58,7 +62,7 @@ export function scheduleLine(s: ScheduleState, pages: number, now: number = Date
   const due = Date.parse(s.next_run_at) <= now;
   // the marker is only from today: points reset at 00:00 UTC
   if (due && s.skipped_at && new Date(s.skipped_at).toISOString().slice(0, 10) === today) {
-    return { tone: "warn", text: `Waiting for CJ points: a run needs ${pages * POINTS_PER_PAGE}, and scheduled searches share ${SCHEDULED_SHARE_PCT} % of your daily limit. It runs once there is room.` };
+    return { tone: "warn", text: `Waiting for ${SUPPLIER} points: a run needs ${pages * POINTS_PER_PAGE}, and scheduled searches share ${SCHEDULED_SHARE_PCT} % of your daily limit. It runs once there is room.` };
   }
   return { tone: "idle", text: due ? "Due now. The sync engine starts it shortly." : `Next run after ${utcWhen(s.next_run_at, today)}.` };
 }

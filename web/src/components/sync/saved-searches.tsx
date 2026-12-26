@@ -10,9 +10,10 @@ import { deleteSearch, runSearch, setSearchSchedule } from "@/app/app/sync/actio
 import type { ActionState } from "@/lib/integrations/lifecycle";
 import { SEARCH_HOURS, SEARCH_LABEL, searchPointsPerDay } from "@/lib/searches/searches";
 import { POINTS_PER_PAGE } from "@/lib/sync/sync";
+import { DEFAULT_SUPPLIER } from "@/lib/suppliers/registry";
 
 const IDLE: ActionState = { ok: false };
-const NATIVE_SELECT = "h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
+const NATIVE_SELECT = "h-8 rounded-[8px] border border-input bg-card px-2.5 text-[13px] outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20";
 const TONE = { idle: "text-muted-foreground", warn: "text-[var(--score-mid)]", bad: "text-[var(--score-low)]" } as const;
 
 export interface SavedSearchView {
@@ -29,22 +30,22 @@ export function SavedSearchRow({ search: s, canManage, runBlocked }: { search: S
   const [choice, setChoice] = useState(s.everyHours ? String(s.everyHours) : "off");
   const [, schedule, saving] = useActionState(async (prev: ActionState, fd: FormData) => {
     const r = await setSearchSchedule(prev, fd);
-    if (r.ok) toast.success("Schedule saved."); else if (r.message) toast.error(r.message);
+    if (r.ok) toast.success("Schedule saved"); else if (r.message) toast.error(r.message);
     return r;
   }, IDLE);
   const [, run, starting] = useActionState(async (prev: ActionState, fd: FormData) => {
     const r = await runSearch(prev, fd);
-    if (r.ok) toast.success(`Running “${s.name}”…`); else if (r.message) toast.error(r.message);
+    if (r.ok) toast.success(`Running “${s.name}”`); else if (r.message) toast.error(r.message);
     return r;
   }, IDLE);
   const cost = choice === "off" ? 0 : searchPointsPerDay(s.pages, Number(choice));
   const unchanged = choice === (s.everyHours ? String(s.everyHours) : "off");
   return (
-    <li className="grid gap-2 px-5 py-4">
+    <li className="grid gap-2 px-5 py-4 transition-colors hover:bg-raised/30">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="min-w-0 basis-full sm:flex-1">
-          <h3 className="truncate text-sm font-medium" title={s.name}>{s.name}</h3>
-          <p className="text-xs text-muted-foreground">{s.summary}</p>
+          <h3 className="truncate text-[14px] font-medium" title={s.name}>{s.name}</h3>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">{s.summary}</p>
         </div>
         {canManage ? (
           <form action={schedule} className="flex items-center gap-2">
@@ -55,21 +56,21 @@ export function SavedSearchRow({ search: s, canManage, runBlocked }: { search: S
             </select>
             <Button type="submit" size="sm" variant="outline" disabled={saving || unchanged}>{saving ? <Loader2 className="animate-spin" /> : <Save />} Save</Button>
           </form>
-        ) : <span className="text-xs text-muted-foreground">{s.everyHours ? SEARCH_LABEL[s.everyHours as keyof typeof SEARCH_LABEL] : "Not scheduled"}</span>}
+        ) : <span className="text-[13px] text-muted-foreground">{s.everyHours ? SEARCH_LABEL[s.everyHours as keyof typeof SEARCH_LABEL] : "Not scheduled"}</span>}
         <form action={run}>
           <input type="hidden" name="searchId" value={s.id} />
-          <Button type="submit" size="sm" disabled={starting || !!runBlocked} title={runBlocked ?? `Uses up to ${s.pages * POINTS_PER_PAGE} CJ points`} aria-label={`Run ${s.name} now`}>{starting ? <Loader2 className="animate-spin" /> : <Play />} Run now</Button>
+          <Button type="submit" size="sm" disabled={starting || !!runBlocked} title={runBlocked ?? `Uses up to ${s.pages * POINTS_PER_PAGE} ${DEFAULT_SUPPLIER.name} points`} aria-label={`Run ${s.name} now`}>{starting ? <Loader2 className="animate-spin" /> : <Play />} Run now</Button>
         </form>
         {canManage && <DeleteSearch id={s.id} name={s.name} />}
       </div>
-      <p className={`text-xs ${TONE[s.line.tone]}`} role={s.line.tone === "idle" ? undefined : "status"}>
+      <p className={`text-[13px] ${TONE[s.line.tone]}`} role={s.line.tone === "idle" ? undefined : "status"}>
         {s.line.text}{!unchanged && cost > 0 ? ` New schedule: about ${cost.toLocaleString("en-US")} points a day.` : ""}
       </p>
       {s.last && (
-        <p className="text-xs text-muted-foreground">
-          Last run {s.last.when}: {s.last.label.toLowerCase()}.{" "}
+        <p className="text-[13px] text-muted-foreground">
+          Last run <span className="font-mono text-[12px]">{s.last.when}</span>: {s.last.label.toLowerCase()}.{" "}
           {s.last.added > 0
-            ? <Link href={`/app/catalog?run=${s.last.jobId}`} className="font-medium text-primary hover:underline">{s.last.added.toLocaleString("en-US")} {s.last.added === 1 ? "product" : "products"} new to your catalog</Link>
+            ? <Link href={`/app/catalog?run=${s.last.jobId}`} className="font-medium text-foreground underline-offset-4 hover:underline">{s.last.added.toLocaleString("en-US")} {s.last.added === 1 ? "product" : "products"} new to your catalog</Link>
             : s.last.finished ? "Nothing new to your catalog." : null}
         </p>
       )}
@@ -81,7 +82,7 @@ function DeleteSearch({ id, name }: { id: string; name: string }) {
   const [open, setOpen] = useState(false);
   const [, run, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
     const r = await deleteSearch(prev, fd);
-    if (r.ok) { setOpen(false); toast.success("Saved search deleted."); } else if (r.message) toast.error(r.message);
+    if (r.ok) { setOpen(false); toast.success("Saved search deleted"); } else if (r.message) toast.error(r.message);
     return r;
   }, IDLE);
   return (
@@ -95,7 +96,7 @@ function DeleteSearch({ id, name }: { id: string; name: string }) {
             <DialogDescription>“{name}” and its schedule are removed. Products it already found stay in your catalog.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button type="submit" variant="destructive" disabled={pending}>{pending ? <><Loader2 className="animate-spin" /> Deleting…</> : "Delete"}</Button>
+            <Button type="submit" variant="destructive" disabled={pending}>{pending ? <><Loader2 className="animate-spin" /> Deleting</> : "Delete"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

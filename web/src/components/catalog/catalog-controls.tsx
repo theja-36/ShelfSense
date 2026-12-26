@@ -46,7 +46,7 @@ export function HydrateSelectedButton({ connectionId, provider, pending: toLoad,
       <Button type="submit" size="sm" disabled={pending || !!disabledReason || toLoad === 0} title={disabledReason}>
         {pending ? <Loader2 className="animate-spin" /> : <Download />} Load details{toLoad > 0 ? ` for ${n}` : ""}
       </Button>
-      {toLoad > 0 && !disabledReason && <span className="text-xs text-muted-foreground">Uses up to <span className="tabular font-medium text-foreground">{n * HYDRATE_POINTS}</span> {supplierName(provider)} points{toLoad > MAX_HYDRATE ? ` (${MAX_HYDRATE} at a time)` : ""}.</span>}
+      {toLoad > 0 && !disabledReason && <span className="text-[13px] text-muted-foreground">Uses up to <span className="tabular font-mono text-foreground">{n * HYDRATE_POINTS}</span> {supplierName(provider)} points{toLoad > MAX_HYDRATE ? ` (${MAX_HYDRATE} at a time)` : ""}</span>}
     </form>
   );
 }
@@ -76,7 +76,7 @@ export function HydrateOneButton({ connectionId, provider, pid, refresh, disable
       <input type="hidden" name="provider" value={provider} />
       <input type="hidden" name="pid" value={pid} />
       <Button type="submit" disabled={pending || !!disabledReason} title={disabledReason}>{pending ? <Loader2 className="animate-spin" /> : <Download />} {refresh ? "Refresh details" : "Load details"}</Button>
-      <span className="text-xs text-muted-foreground">{disabledReason ?? `Uses ${HYDRATE_POINTS} ${supplierName(provider)} points. Nothing is changed in your ${supplierName(provider)} account.`}</span>
+      <span className="max-w-md text-[13px] leading-5 text-muted-foreground">{disabledReason ?? <>Uses <span className="tabular font-mono text-foreground">{HYDRATE_POINTS}</span> {supplierName(provider)} points. Nothing changes in your {supplierName(provider)} account</>}</span>
     </form>
   );
 }
@@ -139,7 +139,7 @@ export function PipelineToggle({ provider, pid, inPipeline, disabledReason }: { 
       <Button type="submit" variant={inPipeline ? "secondary" : "default"} size="sm" disabled={pending || !!blocked}>
         {pending ? <Loader2 className="animate-spin" /> : inPipeline ? <X /> : <Workflow />} {inPipeline ? "Remove from pipeline" : "Send to pipeline"}
       </Button>
-      {blocked && <span className="text-xs text-muted-foreground">{blocked}</span>}
+      {blocked && <span className="text-[13px] text-muted-foreground">{blocked}</span>}
     </form>
   );
 }
@@ -154,7 +154,7 @@ export function SendSelectedButton({ provider }: { provider: string }) {
   return (
     <form action={run}>
       <input type="hidden" name="provider" value={provider} />
-      <Button type="submit" variant="outline" size="sm" disabled={pending}>{pending ? <Loader2 className="animate-spin" /> : <Workflow />} Send selected to pipeline</Button>
+      <Button type="submit" variant="outline" size="sm" disabled={pending}>{pending ? <Loader2 className="animate-spin" /> : <Workflow />} Send to pipeline</Button>
     </form>
   );
 }

@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CATEGORY_HUE } from "@/components/product-art";
 import { cn } from "@/lib/utils";
 import type { AnyProduct, Enrichment, Product } from "@/lib/types";
 import { cjCopy } from "@/lib/pipeline/copy";
@@ -20,6 +19,7 @@ type Template = "photo" | "features" | "compare" | "size";
 type Ratio = "1:1" | "4:5" | "9:16" | "16:9";
 type Bg = "white" | "ice" | "dark" | "blur";
 
+const BG_LABEL: Record<Bg, string> = { white: "White", ice: "Paper", dark: "Dark", blur: "Blur" };
 const RATIOS: Record<Ratio, [number, number]> = { "1:1": [1080, 1080], "4:5": [1080, 1350], "9:16": [1080, 1920], "16:9": [1920, 1080] };
 
 interface Opts {
@@ -48,6 +48,12 @@ function adjust(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, 
     }
   }
   ctx.putImageData(img, x, y);
+}
+
+/** The interface family (Figtree, loaded by next/font) so canvas text matches the app. */
+function uiFont() {
+  if (typeof document === "undefined") return "ui-sans-serif, system-ui, sans-serif";
+  return getComputedStyle(document.body).fontFamily || "ui-sans-serif, system-ui, sans-serif";
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -84,23 +90,23 @@ function drawHero(ctx: CanvasRenderingContext2D, p: AnyProduct, img: HTMLImageEl
     adjust(ctx, Math.round(ix), Math.round(iy), Math.max(2, Math.round(w)), Math.max(2, Math.round(h)), o);
     return;
   }
-  // Procedural placeholder so every template renders before you upload a supplier image.
-  const hue = CATEGORY_HUE[p.category];
-  const g = ctx.createLinearGradient(x, y, x + size, y + size);
-  g.addColorStop(0, `oklch(0.7 0.14 ${hue})`);
-  g.addColorStop(1, `oklch(0.38 0.1 ${hue + 40})`);
-  ctx.fillStyle = g;
-  roundRect(ctx, x, y, size, size, size * 0.14);
-  ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,0.18)";
-  ctx.beginPath();
-  ctx.ellipse(x + size * 0.34, y + size * 0.3, size * 0.2, size * 0.1, -0.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,0.92)";
-  ctx.font = `600 ${size * 0.26}px ui-sans-serif, system-ui`;
+  // Procedural placeholder so every template renders before you upload a supplier image: a kraft crate, stamped with initials.
+  const w = size * 0.62, h = size * 0.5, d = w * 0.5, dx = d * 0.5, dy = d * 0.32;
+  const fx = x + (size - w - dx) / 2, fy = y + (size - h + dy) / 2 + size * 0.04;
+  const poly = (pts: number[][], fill: string) => { ctx.beginPath(); pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
+  ctx.fillStyle = "rgba(28,25,21,0.10)";
+  ctx.beginPath(); ctx.ellipse(fx + (w + dx) / 2, fy + h + size * 0.02, (w + dx) * 0.6, size * 0.035, 0, 0, Math.PI * 2); ctx.fill();
+  poly([[fx, fy], [fx + w, fy], [fx + w + dx, fy - dy], [fx + dx, fy - dy]], "#ddbf98");
+  poly([[fx + w, fy], [fx + w + dx, fy - dy], [fx + w + dx, fy + h - dy], [fx + w, fy + h]], "#ad845b");
+  ctx.fillStyle = "#c9a27a"; ctx.fillRect(fx, fy, w, h);
+  const tw = w * 0.16, mid = fx + w / 2;
+  poly([[mid - tw / 2, fy], [mid + tw / 2, fy], [mid + tw / 2 + dx, fy - dy], [mid - tw / 2 + dx, fy - dy]], "#ebdcc0");
+  ctx.fillStyle = "#ebdcc0"; ctx.fillRect(mid - tw / 2, fy, tw, h * 0.22);
+  ctx.fillStyle = "#7a5634";
+  ctx.font = `600 ${size * 0.13}px ${uiFont()}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(p.title.split(" ").slice(0, 2).map((w) => w[0]).join("").toUpperCase(), x + size / 2, y + size / 2);
+  ctx.fillText(p.title.split(" ").slice(0, 2).map((t) => t[0]).join("").toUpperCase(), fx + w / 2, fy + h * 0.62);
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
 }
@@ -119,16 +125,13 @@ function render(canvas: HTMLCanvasElement, p: AnyProduct, img: HTMLImageElement 
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(t, 0, 0, W, H);
   } else {
-    const g = ctx.createLinearGradient(0, 0, W, H);
-    if (o.bg === "white") { g.addColorStop(0, "#fff"); g.addColorStop(1, "#f4f7fa"); }
-    else if (o.bg === "ice") { g.addColorStop(0, "#eaf6fc"); g.addColorStop(1, "#dfe7fb"); }
-    else { g.addColorStop(0, "#0f1b2d"); g.addColorStop(1, "#1d2b4a"); }
-    ctx.fillStyle = g;
+    ctx.fillStyle = o.bg === "white" ? "#ffffff" : o.bg === "ice" ? "#f3efe8" : "#1c1a18";
     ctx.fillRect(0, 0, W, H);
   }
-  const ink = dark || o.bg === "blur" ? "#f4f8fc" : "#12203a";
-  const sub = dark || o.bg === "blur" ? "rgba(244,248,252,.7)" : "rgba(18,32,58,.62)";
-  const accent = "#35b6e8";
+  const ink = dark || o.bg === "blur" ? "#efe9de" : "#1c1915";
+  const sub = dark || o.bg === "blur" ? "rgba(239,233,222,.7)" : "rgba(28,25,21,.62)";
+  const accent = dark ? "#ff7a2e" : "#cf4510";
+  const font = uiFont();
   const m = Math.min(W, H) * 0.08;
   const inner = Math.min(W, H) - m * 2;
   ctx.fillStyle = ink;
@@ -143,28 +146,28 @@ function render(canvas: HTMLCanvasElement, p: AnyProduct, img: HTMLImageElement 
     const heroSize = portrait ? inner * 0.62 : H - m * 2;
     const hx = portrait ? (W - heroSize) / 2 : m;
     const hy = portrait ? m * 1.9 : (H - heroSize) / 2;
-    ctx.font = `700 ${Math.min(W, H) * 0.05}px ui-sans-serif, system-ui`;
+    ctx.font = `600 ${Math.min(W, H) * 0.05}px ${font}`;
     ctx.fillStyle = ink;
     if (portrait) wrap(ctx, p.title, m, m + Math.min(W, H) * 0.04, W - m * 2, Math.min(W, H) * 0.06, 2);
     drawHero(ctx, p, img, hx, hy, heroSize, o);
     const feats = p.features.slice(0, 3);
     const fs = Math.min(W, H) * 0.036;
-    ctx.font = `600 ${fs}px ui-sans-serif, system-ui`;
+    ctx.font = `600 ${fs}px ${font}`;
     feats.forEach((f, i) => {
       const bx = portrait ? m : m + heroSize + m;
       const bw = portrait ? W - m * 2 : W - bx - m;
       const by = portrait ? hy + heroSize + m * 0.5 + i * (fs * 2.6) : hy + (heroSize / 3) * i + 10;
-      ctx.fillStyle = dark ? "rgba(255,255,255,.08)" : "rgba(18,32,58,.06)";
+      ctx.fillStyle = dark ? "rgba(255,255,255,.08)" : "rgba(28,25,21,.06)";
       roundRect(ctx, bx, by, bw, fs * 2.1, fs * 0.6);
       ctx.fill();
       ctx.fillStyle = accent;
       ctx.beginPath(); ctx.arc(bx + fs * 1.1, by + fs * 1.05, fs * 0.45, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#fff"; ctx.font = `700 ${fs * 0.6}px ui-sans-serif`; ctx.textAlign = "center"; ctx.fillText(String(i + 1), bx + fs * 1.1, by + fs * 1.25); ctx.textAlign = "left";
-      ctx.fillStyle = ink; ctx.font = `600 ${fs}px ui-sans-serif, system-ui`;
+      ctx.fillStyle = "#fff"; ctx.font = `600 ${fs * 0.6}px ${font}`; ctx.textAlign = "center"; ctx.fillText(String(i + 1), bx + fs * 1.1, by + fs * 1.25); ctx.textAlign = "left";
+      ctx.fillStyle = ink; ctx.font = `600 ${fs}px ${font}`;
       wrap(ctx, f, bx + fs * 2, by + fs * 1.4, bw - fs * 2.4, fs * 1.1, 1);
     });
   } else if (o.template === "compare" && p.provenance === "demo") {
-    ctx.font = `700 ${Math.min(W, H) * 0.052}px ui-sans-serif, system-ui`;
+    ctx.font = `600 ${Math.min(W, H) * 0.052}px ${font}`;
     ctx.fillStyle = ink;
     ctx.fillText("Why it’s different", m, m + Math.min(W, H) * 0.05);
     const rows = [
@@ -176,18 +179,18 @@ function render(canvas: HTMLCanvasElement, p: AnyProduct, img: HTMLImageElement 
     const rh = (H - m * 2 - Math.min(W, H) * 0.14) / 5;
     const top = m + Math.min(W, H) * 0.1;
     const colW = (W - m * 2) / 3;
-    ctx.font = `700 ${rh * 0.3}px ui-sans-serif`;
+    ctx.font = `600 ${rh * 0.3}px ${font}`;
     ctx.fillStyle = accent; ctx.fillText("Us", m + colW, top + rh * 0.55);
     ctx.fillStyle = sub; ctx.fillText("Generic", m + colW * 2, top + rh * 0.55);
     rows.forEach(([a, b], i) => {
       const y = top + rh * (i + 1);
-      ctx.fillStyle = dark ? "rgba(255,255,255,.06)" : "rgba(18,32,58,.05)";
+      ctx.fillStyle = dark ? "rgba(255,255,255,.06)" : "rgba(28,25,21,.05)";
       roundRect(ctx, m, y, W - m * 2, rh * 0.84, rh * 0.2); ctx.fill();
-      ctx.fillStyle = ink; ctx.font = `600 ${rh * 0.26}px ui-sans-serif`;
+      ctx.fillStyle = ink; ctx.font = `600 ${rh * 0.26}px ${font}`;
       wrap(ctx, a, m + 24, y + rh * 0.5, colW - 30, rh * 0.3, 2);
-      ctx.fillStyle = "#2fbf8a"; ctx.font = `700 ${rh * 0.34}px ui-sans-serif`; ctx.fillText("✓", m + colW + 6, y + rh * 0.55);
-      ctx.fillStyle = "#ef6a62"; ctx.fillText(i === 1 ? "14–30d" : "✕", m + colW * 2 + 6, y + rh * 0.55);
-      ctx.fillStyle = sub; ctx.font = `500 ${rh * 0.2}px ui-sans-serif`; ctx.fillText(b, m + colW + rh * 0.45, y + rh * 0.55);
+      ctx.fillStyle = "#23804f"; ctx.font = `600 ${rh * 0.34}px ${font}`; ctx.fillText("✓", m + colW + 6, y + rh * 0.55);
+      ctx.fillStyle = "#c83a30"; ctx.fillText(i === 1 ? "14–30d" : "✕", m + colW * 2 + 6, y + rh * 0.55);
+      ctx.fillStyle = sub; ctx.font = `500 ${rh * 0.2}px ${font}`; ctx.fillText(b, m + colW + rh * 0.45, y + rh * 0.55);
     });
   } else if (p.dimensionsCm) {
     const size = Math.min(W, H) * 0.5;
@@ -199,15 +202,15 @@ function render(canvas: HTMLCanvasElement, p: AnyProduct, img: HTMLImageElement 
     ctx.strokeStyle = accent; ctx.fillStyle = accent; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.moveTo(hx, hy + size + 28); ctx.lineTo(hx + size, hy + size + 28); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(hx + size + 28, hy); ctx.lineTo(hx + size + 28, hy + size); ctx.stroke();
-    ctx.font = `700 ${Math.min(W, H) * 0.04}px ui-sans-serif`; ctx.textAlign = "center";
+    ctx.font = `600 ${Math.min(W, H) * 0.04}px ${font}`; ctx.textAlign = "center";
     ctx.fillText(`${l} cm`, hx + size / 2, hy + size + 28 + Math.min(W, H) * 0.06);
     ctx.save(); ctx.translate(hx + size + 28 + Math.min(W, H) * 0.06, hy + size / 2); ctx.rotate(Math.PI / 2); ctx.fillText(`${w} cm`, 0, 0); ctx.restore();
     ctx.textAlign = "left";
     const ty = portrait ? hy + size + m * 1.9 : hy;
     const tx = portrait ? m : hx + size + m * 2.2;
-    ctx.fillStyle = ink; ctx.font = `700 ${Math.min(W, H) * 0.045}px ui-sans-serif`;
+    ctx.fillStyle = ink; ctx.font = `600 ${Math.min(W, H) * 0.045}px ${font}`;
     ctx.fillText("Size & specs", tx, ty);
-    ctx.font = `500 ${Math.min(W, H) * 0.034}px ui-sans-serif`;
+    ctx.font = `500 ${Math.min(W, H) * 0.034}px ${font}`;
     [`Length ${l} cm`, `Width ${w} cm`, `Height ${h} cm`, ...(p.weightKg !== null ? [`Weight ${Math.round(p.weightKg * 1000)} g`] : [])].forEach((t, i) => { ctx.fillStyle = i ? sub : ink; ctx.fillText(t, tx, ty + Math.min(W, H) * 0.07 * (i + 1)); });
   }
 
@@ -215,11 +218,11 @@ function render(canvas: HTMLCanvasElement, p: AnyProduct, img: HTMLImageElement 
   if (o.watermark.trim()) {
     ctx.save();
     ctx.globalAlpha = o.wmOpacity;
-    ctx.fillStyle = dark || o.bg === "blur" ? "#fff" : "#12203a";
+    ctx.fillStyle = dark || o.bg === "blur" ? "#fff" : "#1c1915";
     const fs = Math.min(W, H) * 0.035;
-    ctx.font = `600 ${fs}px ui-sans-serif, system-ui`;
+    ctx.font = `600 ${fs}px ${font}`;
     if (o.wmPos === "br") { ctx.textAlign = "right"; ctx.fillText(o.watermark, W - m * 0.6, H - m * 0.5); }
-    else if (o.wmPos === "center") { ctx.textAlign = "center"; ctx.translate(W / 2, H / 2); ctx.rotate(-0.4); ctx.font = `700 ${fs * 2.2}px ui-sans-serif`; ctx.fillText(o.watermark, 0, 0); }
+    else if (o.wmPos === "center") { ctx.textAlign = "center"; ctx.translate(W / 2, H / 2); ctx.rotate(-0.4); ctx.font = `600 ${fs * 2.2}px ${font}`; ctx.fillText(o.watermark, 0, 0); }
     else { ctx.rotate(-0.4); for (let yy = -H; yy < H * 1.5; yy += fs * 5) for (let xx = -W; xx < W * 1.5; xx += fs * o.watermark.length * 0.9 + fs * 3) ctx.fillText(o.watermark, xx, yy); }
     ctx.restore();
   }
@@ -254,15 +257,15 @@ function VideoScript({ product, enrichment }: { product: Product; enrichment?: E
   const [platform, setPlatform] = useState<"TikTok" | "Reels" | "Shorts">("TikTok");
   const text = script(product, e, platform);
   return (
-    <div className="surface p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h3 className="flex items-center gap-2 text-sm font-semibold"><Clapperboard className="size-4 text-primary" /> Short-form video script</h3>
+    <div className="surface p-5 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h3 className="flex items-center gap-2 text-[15px] font-medium"><Clapperboard className="size-4 text-muted-foreground" strokeWidth={1.75} /> Short-form video script</h3>
         <div className="flex items-center gap-2">
           <Tabs value={platform} onValueChange={(v) => setPlatform(v as typeof platform)}><TabsList><TabsTrigger value="TikTok">TikTok</TabsTrigger><TabsTrigger value="Reels">Reels</TabsTrigger><TabsTrigger value="Shorts">Shorts</TabsTrigger></TabsList></Tabs>
           <Button variant="outline" size="icon" aria-label="Copy script" onClick={() => { navigator.clipboard.writeText(text).then(() => toast.success("Script copied")); }}><Copy /></Button>
         </div>
       </div>
-      <pre className="scrollbar-thin overflow-x-auto whitespace-pre-wrap rounded-lg bg-muted/50 p-4 font-mono text-xs leading-relaxed">{text}</pre>
+      <pre className="scrollbar-thin overflow-x-auto whitespace-pre-wrap rounded-[10px] bg-raised p-4 font-mono text-[12px] leading-5">{text}</pre>
     </div>
   );
 }
@@ -311,8 +314,8 @@ export function MediaStudio({ product, enrichment }: { product: AnyProduct; enri
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="space-y-6">
-        <div className="surface p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="surface p-5 sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <Tabs value={o.template} onValueChange={(v) => set("template", v as Template)}>
               <TabsList className="h-auto! flex-wrap">
                 <TabsTrigger value="photo">Clean photo</TabsTrigger>
@@ -321,39 +324,39 @@ export function MediaStudio({ product, enrichment }: { product: AnyProduct; enri
                 {(demo || product.dimensionsCm) && <TabsTrigger value="size">Size chart</TabsTrigger>}
               </TabsList>
             </Tabs>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={() => fileRef.current?.click()}><ImagePlus /> {img ? "Replace image" : "Upload supplier image"}</Button>
-              <Button onClick={download}><Download /> PNG</Button>
+              <Button onClick={download}><Download /> Download PNG</Button>
               <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(ev) => onFile(ev.target.files?.[0])} aria-label="Upload product image" />
             </div>
           </div>
-          <div className="grid place-items-center rounded-lg bg-muted/40 p-4">
-            <canvas ref={canvasRef} className="max-h-[560px] w-auto max-w-full rounded-md shadow-lg" style={{ aspectRatio: `${pw} / ${ph}` }} role="img" aria-label={`Preview of the ${o.template} image for ${product.title}`} />
+          <div className="grid place-items-center rounded-[12px] bg-raised p-4 sm:p-8">
+            <canvas ref={canvasRef} className="max-h-[560px] w-auto max-w-full rounded-[8px] shadow-[var(--shadow-float)]" style={{ aspectRatio: `${pw} / ${ph}` }} role="img" aria-label={`Preview of the ${o.template} image for ${product.title}`} />
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">Rendered locally in your browser — images never leave your device. Lifestyle scenes, upscaling and background removal plug in as server jobs (see roadmap); these templates are the always-on, zero-cost layer.{!demo && " For CJ products there are no feature, comparison or video-script templates: they would state things nobody has checked."}</p>
+          <p className="mt-4 text-[13px] leading-5 text-muted-foreground">Rendered in your browser: images never leave your device. Lifestyle scenes, upscaling and background removal would run as server jobs later; these templates are the always-on, free layer.{!demo && " For supplier products there are no feature, comparison or video-script templates: they would state things nobody has checked."}</p>
         </div>
 
         {product.provenance === "demo" && <VideoScript product={product} enrichment={enrichment} />}
       </div>
 
-      <div className="surface h-fit space-y-5 p-4">
-        <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Adjust</h3><button className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" onClick={() => setO(DEFAULTS)}><RotateCcw className="size-3" /> Reset</button></div>
+      <div className="surface h-fit space-y-6 p-5">
+        <div className="flex items-center justify-between"><h3 className="text-[15px] font-medium">Adjust</h3><button className="inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[13px] text-muted-foreground transition-colors hover:bg-raised hover:text-foreground" onClick={() => setO(DEFAULTS)}><RotateCcw className="size-3.5" /> Reset</button></div>
         <div className="space-y-2">
-          <Label className="text-xs text-muted-foreground">Aspect ratio</Label>
-          <div className="grid grid-cols-4 gap-1.5">{(Object.keys(RATIOS) as Ratio[]).map((r) => <button key={r} onClick={() => set("ratio", r)} className={cn("rounded-md border px-2 py-1.5 text-xs font-medium transition-colors", o.ratio === r ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted")}>{r}</button>)}</div>
+          <Label className="text-[13px] font-normal text-muted-foreground">Aspect ratio</Label>
+          <div className="grid grid-cols-4 gap-1.5">{(Object.keys(RATIOS) as Ratio[]).map((r) => <button key={r} onClick={() => set("ratio", r)} className={cn("h-8 rounded-[8px] border px-2 text-[13px] transition-colors", o.ratio === r ? "border-foreground bg-card text-foreground" : "text-muted-foreground hover:bg-raised hover:text-foreground")}>{r}</button>)}</div>
         </div>
         <div className="space-y-2">
-          <Label className="text-xs text-muted-foreground">Background</Label>
-          <div className="grid grid-cols-4 gap-1.5">{(["white", "ice", "dark", "blur"] as Bg[]).map((b) => <button key={b} onClick={() => set("bg", b)} disabled={b === "blur" && !img} className={cn("rounded-md border px-2 py-1.5 text-xs font-medium capitalize transition-colors disabled:opacity-40", o.bg === b ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted")}>{b}</button>)}</div>
+          <Label className="text-[13px] font-normal text-muted-foreground">Background</Label>
+          <div className="grid grid-cols-4 gap-1.5">{(["white", "ice", "dark", "blur"] as Bg[]).map((b) => <button key={b} onClick={() => set("bg", b)} disabled={b === "blur" && !img} className={cn("h-8 rounded-[8px] border px-2 text-[13px] transition-colors disabled:opacity-40", o.bg === b ? "border-foreground bg-card text-foreground" : "text-muted-foreground hover:bg-raised hover:text-foreground")}>{BG_LABEL[b]}</button>)}</div>
         </div>
-        <div className="space-y-2"><div className="flex justify-between"><Label className="text-xs text-muted-foreground">Brightness</Label><span className="tabular text-xs">{o.brightness}</span></div><Slider value={[o.brightness]} min={-40} max={40} onValueChange={(v) => set("brightness", Array.isArray(v) ? v[0] : v)} disabled={!img} aria-label="Brightness" /></div>
-        <div className="space-y-2"><div className="flex justify-between"><Label className="text-xs text-muted-foreground">Contrast</Label><span className="tabular text-xs">{o.contrast}</span></div><Slider value={[o.contrast]} min={-40} max={60} onValueChange={(v) => set("contrast", Array.isArray(v) ? v[0] : v)} disabled={!img} aria-label="Contrast" /></div>
-        <label className="flex items-center justify-between text-sm"><span>Sharpen</span><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={o.sharpen} disabled={!img} onChange={(ev) => set("sharpen", ev.target.checked)} /></label>
-        {!img && <p className="text-xs text-muted-foreground">Upload an image to enable brightness, contrast, sharpen and blur-fill.</p>}
-        <div className="space-y-2 border-t pt-4">
-          <Label className="text-xs text-muted-foreground" htmlFor="wm">Watermark (optional)</Label>
+        <div className="space-y-2"><div className="flex justify-between"><Label className="text-[13px] font-normal text-muted-foreground">Brightness</Label><span className="tabular font-mono text-[12px] text-muted-foreground">{o.brightness}</span></div><Slider value={[o.brightness]} min={-40} max={40} onValueChange={(v) => set("brightness", Array.isArray(v) ? v[0] : v)} disabled={!img} aria-label="Brightness" /></div>
+        <div className="space-y-2"><div className="flex justify-between"><Label className="text-[13px] font-normal text-muted-foreground">Contrast</Label><span className="tabular font-mono text-[12px] text-muted-foreground">{o.contrast}</span></div><Slider value={[o.contrast]} min={-40} max={60} onValueChange={(v) => set("contrast", Array.isArray(v) ? v[0] : v)} disabled={!img} aria-label="Contrast" /></div>
+        <label className="flex items-center justify-between text-[14px]"><span>Sharpen</span><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={o.sharpen} disabled={!img} onChange={(ev) => set("sharpen", ev.target.checked)} /></label>
+        {!img && <p className="text-[13px] leading-5 text-muted-foreground">Upload an image to enable brightness, contrast, sharpen and blur-fill.</p>}
+        <div className="space-y-3 border-t pt-5">
+          <Label className="text-[13px] font-normal text-muted-foreground" htmlFor="wm">Watermark (optional)</Label>
           <Input id="wm" value={o.watermark} onChange={(ev) => set("watermark", ev.target.value.slice(0, 40))} placeholder="yourstore.com" className="h-9" />
-          <div className="grid grid-cols-3 gap-1.5">{([["br", "Corner"], ["center", "Center"], ["tile", "Tiled"]] as const).map(([k, l]) => <button key={k} onClick={() => set("wmPos", k)} className={cn("rounded-md border px-2 py-1.5 text-xs font-medium transition-colors", o.wmPos === k ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted")}>{l}</button>)}</div>
+          <div className="grid grid-cols-3 gap-1.5">{([["br", "Corner"], ["center", "Center"], ["tile", "Tiled"]] as const).map(([k, l]) => <button key={k} onClick={() => set("wmPos", k)} className={cn("h-8 rounded-[8px] border px-2 text-[13px] transition-colors", o.wmPos === k ? "border-foreground bg-card text-foreground" : "text-muted-foreground hover:bg-raised hover:text-foreground")}>{l}</button>)}</div>
           <Slider value={[Math.round(o.wmOpacity * 100)]} min={10} max={80} onValueChange={(v) => set("wmOpacity", (Array.isArray(v) ? v[0] : v) / 100)} aria-label="Watermark opacity" />
         </div>
       </div>

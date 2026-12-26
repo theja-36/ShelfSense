@@ -14,11 +14,11 @@ import { providerName, type ActionState, type Provider } from "@/lib/integration
 import { DEFAULT_SUPPLIER, supplierByKey } from "@/lib/suppliers/registry";
 
 const IDLE: ActionState = { ok: false };
-const NATIVE_SELECT = "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
+const NATIVE_SELECT = "h-9 w-full rounded-[10px] border border-input bg-card px-3 text-[14px] outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20";
 
 function FieldError({ id, state, field }: { id: string; state: ActionState; field?: ActionState["field"] }) {
   if (state.ok || !state.message || (field && state.field !== field)) return null;
-  return <p id={id} role="alert" className="text-xs text-[var(--score-low)]">{state.message}</p>;
+  return <p id={id} role="alert" className="text-[13px] text-[var(--score-low)]">{state.message}</p>;
 }
 
 /** Password-type, never autofilled, never remembered; the value only ever lives in this uncontrolled input until submit. */
@@ -35,7 +35,7 @@ function KeyField({ state, provider = DEFAULT_SUPPLIER.key, label }: { state: Ac
       <Label htmlFor={id}>{label ?? `${providerName(provider)} API key`}</Label>
       <Input id={id} name="key" type="password" autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off" required minLength={20} maxLength={2048}
         placeholder={keyField(provider).placeholder} aria-invalid={bad} aria-describedby={bad ? `${id}-error` : `${id}-help`} data-1p-ignore data-lpignore="true" />
-      {bad ? <FieldError id={`${id}-error`} state={state} field="key" /> : <p id={`${id}-help`} className="text-xs text-muted-foreground">{keyField(provider).from} It is stored encrypted, only the last 4 characters are ever shown, and Arcatic can’t display it again.</p>}
+      {bad ? <FieldError id={`${id}-error`} state={state} field="key" /> : <p id={`${id}-help`} className="text-[13px] leading-5 text-muted-foreground">{keyField(provider).from} It is stored encrypted, only the last 4 characters are ever shown, and Arcatic can’t display it again.</p>}
     </div>
   );
 }
@@ -45,12 +45,12 @@ export function ConnectSupplierDialog({ provider }: { provider: string }) {
   const [open, setOpen] = useState(false);
   const [state, run, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
     const r = await connectSupplier(prev, fd);
-    if (r.ok) { setOpen(false); toast.success(`Key saved. Checking it with ${supplier.name}…`); }
+    if (r.ok) { setOpen(false); toast.success(`Key saved. Checking it with ${supplier.name}`); }
     return r;
   }, IDLE);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button><PlugZap /> Connect {supplier.name} account</Button>} />
+      <DialogTrigger render={<Button><PlugZap /> Connect {supplier.name}</Button>} />
       <DialogContent className="sm:max-w-md">
         <form action={run} className="grid gap-4">
           <input type="hidden" name="provider" value={supplier.key} />
@@ -69,13 +69,13 @@ export function ConnectSupplierDialog({ provider }: { provider: string }) {
               <select id={`${supplier.key}-level`} name="level" defaultValue="1" className={NATIVE_SELECT} aria-describedby={`${supplier.key}-level-help`}>
                 {supplier.qpsByLevel.map((qps, i) => <option key={i} value={i + 1}>Level {i + 1} · {qps} {qps === 1 ? "request" : "requests"}/second</option>)}
               </select>
-              <p id={`${supplier.key}-level-help`} className="text-xs text-muted-foreground">Sets how fast we may call {supplier.name} for you. Pick the level shown in your {supplier.name} account; if unsure, leave Level 1.</p>
+              <p id={`${supplier.key}-level-help`} className="text-[13px] leading-5 text-muted-foreground">Sets how fast we may call {supplier.name} for you. Pick the level shown in your {supplier.name} account; if unsure, leave Level 1.</p>
             </div>
           )}
           <KeyField state={state} provider={supplier.key} />
           {!state.ok && state.message && !state.field && <p role="alert" className="text-sm text-[var(--score-low)]">{state.message}</p>}
           <DialogFooter>
-            <Button type="submit" disabled={pending}>{pending ? <><Loader2 className="animate-spin" /> Saving…</> : "Save and verify"}</Button>
+            <Button type="submit" disabled={pending}>{pending ? <><Loader2 className="animate-spin" /> Saving</> : "Save and verify"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -87,12 +87,12 @@ export function ConnectAnthropicDialog() {
   const [open, setOpen] = useState(false);
   const [state, run, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
     const r = await connectAnthropic(prev, fd);
-    if (r.ok) { setOpen(false); toast.success("Key saved. Checking it with Anthropic…"); }
+    if (r.ok) { setOpen(false); toast.success("Key saved. Checking it with Anthropic"); }
     return r;
   }, IDLE);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button><PlugZap /> Connect Anthropic account</Button>} />
+      <DialogTrigger render={<Button><PlugZap /> Connect Anthropic</Button>} />
       <DialogContent className="sm:max-w-md">
         <form action={run} className="grid gap-4">
           <DialogHeader>
@@ -107,7 +107,7 @@ export function ConnectAnthropicDialog() {
           <KeyField state={state} provider="anthropic" />
           {!state.ok && state.message && !state.field && <p role="alert" className="text-sm text-[var(--score-low)]">{state.message}</p>}
           <DialogFooter>
-            <Button type="submit" disabled={pending}>{pending ? <><Loader2 className="animate-spin" /> Saving…</> : "Save and verify"}</Button>
+            <Button type="submit" disabled={pending}>{pending ? <><Loader2 className="animate-spin" /> Saving</> : "Save and verify"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -119,7 +119,7 @@ export function RotateKeyDialog({ connectionId, provider = DEFAULT_SUPPLIER.key,
   const [open, setOpen] = useState(false);
   const [state, run, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
     const r = await rotateKey(prev, fd);
-    if (r.ok) { setOpen(false); toast.success(`New key saved. Checking it with ${providerName(provider)}…`); }
+    if (r.ok) { setOpen(false); toast.success(`New key saved. Checking it with ${providerName(provider)}`); }
     return r;
   }, IDLE);
   return (
@@ -137,11 +137,11 @@ export function RotateKeyDialog({ connectionId, provider = DEFAULT_SUPPLIER.key,
                 : "The new key replaces the current one immediately, and the old one is deleted from Arcatic. It stays valid at Anthropic until you delete it in your Anthropic Console."}
             </DialogDescription>
           </DialogHeader>
-          {alertsOn && <p className="text-xs text-[var(--score-mid)]">Change alerts will be turned off. Turn them on again on the Sync page after the new key is verified.</p>}
+          {alertsOn && <p className="text-[13px] leading-5 text-[var(--score-mid)]">Change alerts will be turned off. Turn them on again on the Supplier sync page after the new key is verified.</p>}
           <KeyField state={state} provider={provider} label={`New ${providerName(provider)} API key`} />
           {!state.ok && state.message && !state.field && <p role="alert" className="text-sm text-[var(--score-low)]">{state.message}</p>}
           <DialogFooter>
-            <Button type="submit" disabled={pending}>{pending ? <><Loader2 className="animate-spin" /> Saving…</> : "Replace and verify"}</Button>
+            <Button type="submit" disabled={pending}>{pending ? <><Loader2 className="animate-spin" /> Saving</> : "Replace and verify"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -171,12 +171,12 @@ export function DisconnectDialog({ connectionId, provider = DEFAULT_SUPPLIER.key
             </DialogDescription>
           </DialogHeader>
           {alertsOn && (
-            <p className="rounded-lg border p-2.5 text-xs leading-relaxed text-[var(--score-mid)]">Change alerts are still registered in your {providerName(provider)} account. To remove them there, <Link href="/app/sync" className="font-medium underline">turn alerts off on the Sync page</Link> first. If you disconnect now, {providerName(provider)} may keep sending until its subscriptions expire; we ignore anything it sends.</p>
+            <p className="rounded-[10px] border p-3 text-[13px] leading-5 text-[var(--score-mid)]">Change alerts are still registered in your {providerName(provider)} account. To remove them there, <Link href="/app/sync" className="font-medium underline">turn alerts off on the Supplier sync page</Link> first. If you disconnect now, {providerName(provider)} may keep sending until its subscriptions expire; we ignore anything it sends.</p>
           )}
-          <p className="flex items-start gap-2 text-xs text-muted-foreground"><ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-[var(--score-great)]" /> {provider !== "anthropic" ? "Products you’ve already saved in Arcatic are not removed." : "Your products and their copy are not removed."}</p>
+          <p className="flex items-start gap-2 text-[13px] leading-5 text-muted-foreground"><ShieldCheck className="mt-0.5 size-3.5 shrink-0" /> {provider !== "anthropic" ? "Products you’ve already saved in Arcatic are not removed." : "Your products and their copy are not removed."}</p>
           {!state.ok && state.message && <p role="alert" className="text-sm text-[var(--score-low)]">{state.message}</p>}
           <DialogFooter>
-            <Button type="submit" variant="destructive" disabled={pending}>{pending ? <><Loader2 className="animate-spin" /> Disconnecting…</> : "Disconnect"}</Button>
+            <Button type="submit" variant="destructive" disabled={pending}>{pending ? <><Loader2 className="animate-spin" /> Disconnecting</> : "Disconnect"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -187,7 +187,7 @@ export function DisconnectDialog({ connectionId, provider = DEFAULT_SUPPLIER.key
 export function CheckAgainButton({ connectionId, provider = DEFAULT_SUPPLIER.key }: { connectionId: string; provider?: Provider }) {
   const [state, run, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
     const r = await checkAgain(prev, fd);
-    if (r.ok) toast.success(`Checking with ${providerName(provider)}…`); else if (r.message) toast.error(r.message);
+    if (r.ok) toast.success(`Checking with ${providerName(provider)}`); else if (r.message) toast.error(r.message);
     return r;
   }, IDLE);
   void state;

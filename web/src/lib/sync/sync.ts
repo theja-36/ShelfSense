@@ -5,6 +5,9 @@
 import { z } from "zod";
 import { DEFAULT_SUPPLIER } from "../suppliers/registry";
 
+/** Wording names the supplier from the registry, so it follows when another supplier is shown. */
+const SUPPLIER = DEFAULT_SUPPLIER.name;
+
 export const MAX_PAGES = 5;
 export const POINTS_PER_PAGE = DEFAULT_SUPPLIER.costs.page;   // checked against the engine and the database by a test
 export const PAGE_SIZES = [20, 50, 100] as const;
@@ -62,24 +65,24 @@ export function jobLine(j: JobLike, pagesDone: number, kind: RunKind = "discover
 /** Why a queued run has not started (or is being retried). */
 function waitingFor(code: string | null | undefined): string {
   switch (code) {
-    case "budget_exceeded": return "Waiting for CJ’s points to reset.";
-    case "ip_limit": return "CJ hasn’t allowed access from our server address yet. We’ll try again by ourselves.";
-    case "supplier_unavailable": return "CJ couldn’t be reached. We’ll try again shortly.";
-    case "rate_limit": case "quota": return "CJ asked us to wait. We’ll try again shortly.";
+    case "budget_exceeded": return `Waiting for ${SUPPLIER}’s points to reset.`;
+    case "ip_limit": return `${SUPPLIER} hasn’t allowed access from our server address yet. We’ll try again by ourselves.`;
+    case "supplier_unavailable": return `${SUPPLIER} couldn’t be reached. We’ll try again shortly.`;
+    case "rate_limit": case "quota": return `${SUPPLIER} asked us to wait. We’ll try again shortly.`;
     default: return "A worker will pick this up in a moment.";
   }
 }
 
 export function failureText(code: string | null | undefined): string {
   switch (code) {
-    case "budget_exceeded": return "This run stopped at today’s CJ points limit. What was already saved is kept. Usage shows why; it resets at 00:00 UTC.";
+    case "budget_exceeded": return `This run stopped at today’s ${SUPPLIER} points limit. What was already saved is kept. Usage shows why; it resets at 00:00 UTC.`;
     case "run_points_cap": return "The run reached its points limit and stopped. What was already saved is kept.";
-    case "supplier_rejected": return "CJ rejected this search. Check the filters and try again.";
-    case "invalid_credentials": return "CJ rejected your key. Replace it in Settings → Integrations.";
-    case "connection_not_active": return "Your CJ connection isn’t active. Check it in Settings → Integrations.";
-    case "supplier_unavailable": case "network": return "CJ couldn’t be reached. Try again in a few minutes.";
-    case "ip_limit": return "CJ didn’t allow access from our server address. Try again later.";
-    case "rate_limit": case "quota": return "CJ kept asking us to wait. Try again later.";
+    case "supplier_rejected": return `${SUPPLIER} rejected this search. Check the filters and try again.`;
+    case "invalid_credentials": return `${SUPPLIER} rejected your key. Replace it in Settings → Integrations.`;
+    case "connection_not_active": return `Your ${SUPPLIER} connection isn’t active. Check it in Settings → Integrations.`;
+    case "supplier_unavailable": case "network": return `${SUPPLIER} couldn’t be reached. Try again in a few minutes.`;
+    case "ip_limit": return `${SUPPLIER} didn’t allow access from our server address. Try again later.`;
+    case "rate_limit": case "quota": return `${SUPPLIER} kept asking us to wait. Try again later.`;
     case "cancelled": return "This run was stopped.";
     default: return "This run didn’t finish. Try again; if it keeps failing, contact support.";
   }
@@ -88,16 +91,16 @@ export function failureText(code: string | null | undefined): string {
 /** Page- and product-level failures: fixed table by code, the stored message is never shown. */
 export function itemText(code: string | null | undefined): string {
   switch (code) {
-    case "bad_shape": return "CJ answered in a format we couldn’t read.";
+    case "bad_shape": return `${SUPPLIER} answered in a format we couldn’t read.`;
     case "budget_exceeded": return "Stopped by the daily points limit.";
-    case "not_found": return "CJ no longer lists this product.";
+    case "not_found": return `${SUPPLIER} no longer lists this product.`;
     case "run_points_cap": return "The run reached its points limit first.";
-    case "supplier_unavailable": case "network": return "CJ couldn’t be reached.";
-    case "ip_limit": return "CJ didn’t allow access from our server address.";
-    case "rate_limit": case "quota": return "CJ asked us to wait.";
-    case "invalid_credentials": case "token_expired": return "CJ rejected your key.";
-    case "connection_not_active": return "Your CJ connection wasn’t active.";
-    case "supplier_rejected": return "CJ rejected the request.";
+    case "supplier_unavailable": case "network": return `${SUPPLIER} couldn’t be reached.`;
+    case "ip_limit": return `${SUPPLIER} didn’t allow access from our server address.`;
+    case "rate_limit": case "quota": return `${SUPPLIER} asked us to wait.`;
+    case "invalid_credentials": case "token_expired": return `${SUPPLIER} rejected your key.`;
+    case "connection_not_active": return `Your ${SUPPLIER} connection wasn’t active.`;
+    case "supplier_rejected": return `${SUPPLIER} rejected the request.`;
     case "lease_expired": return "The sync engine stopped responding.";
     default: return "This couldn’t be fetched.";
   }
